@@ -209,9 +209,43 @@ function filterKarte(neu, treffer) {
   ]);
 }
 
+/* Zuletzt gewähltes Objekt für neue Buchungen – eine Sichtfrage, deshalb im
+   localStorage und nicht im Portfolio. */
+const OBJEKT_MERKER = 'immo-buchung-objekt';
+function gemerktesObjekt() {
+  const id = localStorage.getItem(OBJEKT_MERKER);
+  return state.daten.objekte.some((o) => o.id === id) ? id : null;
+}
+
+/**
+ * Objektwahl für eine freie Buchung oder Fahrt. Wechselt das Objekt, gehört
+ * eine zugeordnete Wohnung (Nebenkostenabrechnung) nicht mehr dazu und wird
+ * geleert.
+ */
+function objektAuswahl(eintrag, nach) {
+  return el('select', {
+    'aria-label': 'Objekt',
+    onchange: (e) => {
+      const id = e.target.value;
+      if (eintrag.objektId === id) return;
+      aendern(() => {
+        eintrag.objektId = id;
+        if (eintrag.einheitId) eintrag.einheitId = null;
+      });
+      localStorage.setItem(OBJEKT_MERKER, id);
+      if (filter.objektId && filter.objektId !== id) {
+        const o = state.daten.objekte.find((x) => x.id === id);
+        toast(`Zu „${o?.bezeichnung || 'Objekt'}“ verschoben – der Filter zeigt gerade ein anderes Objekt`, 'info');
+      }
+      if (nach) nach();
+    },
+  }, state.daten.objekte.map((o) => el('option', { value: o.id, selected: o.id === eintrag.objektId }, [o.bezeichnung || 'Ohne Bezeichnung'])));
+}
+
 /** Legt eine Buchung oder Fahrt an. Am Handy öffnet sich gleich ihr Fenster. */
 function anlegen(art, neu) {
-  const oid = filter.objektId || state.daten.objekte[0]?.id;
+  // Objekt: das gefilterte, sonst das zuletzt gewählte, sonst das erste
+  const oid = filter.objektId || gemerktesObjekt() || state.daten.objekte[0]?.id;
   if (!oid) return;
   const eintrag = art === 'fahrt' ? neueFahrt(oid) : neueBuchung(oid);
   aendern((d) => { (art === 'fahrt' ? d.fahrten : d.buchungen).push(eintrag); });
@@ -305,7 +339,7 @@ function handyListe(liste, neu) {
 }
 
 function zeilenTitel(z) {
-  if (z.herkunft === 'manuell') return z.bezugText || (IST_FAHRT(z) ? 'Fahrt' : artInfo(z.art).text);
+  if (z.herkunft === 'manuell') return z.bezugText || (IST_FAHRT(z) ? 'Fahrt' : (z.art ? artInfo(z.art).text : 'Neue Buchung'));
   return artInfo(z.art).text + (z.bezugText ? ' · ' + z.bezugText : '');
 }
 
@@ -353,6 +387,7 @@ async function zeileBearbeiten(z, neu) {
   if (z.herkunft === 'manuell') {
     const q = z.quelle;
     const opt = { nach: () => {}, umbauen: () => {} };
+    if (state.daten.objekte.length > 1) inhalt.append(feldMit('Objekt', objektAuswahl(q)));
     if (IST_FAHRT(z)) {
       inhalt.append(
         feldMit('Datum', tabellenDatum(q, 'datum', opt)),
@@ -402,6 +437,11 @@ async function zeileBearbeiten(z, neu) {
       onchange: (ev) => korrekturSetzen(z, { notiz: ev.target.value }),
     })));
 
+    inhalt.append(el('div.hint', {
+      style: 'margin-top:6px',
+      text: 'Diese Zeile entsteht aus Mietvertrag, Kostenposition oder Darlehen und lässt sich nicht löschen – '
+        + 'nur korrigieren oder als ausgefallen markieren. Dauerhaft änderst du sie dort.',
+    }));
     knoepfe.push({ text: z.entfaellt ? 'Wieder ansetzen' : 'Ausgefallen', wert: 'entfaellt' });
     if (z.korrigiert) knoepfe.push({ text: 'Auf Vorgabe', wert: 'zuruecksetzen' });
   }
@@ -423,6 +463,7 @@ async function zeileBearbeiten(z, neu) {
         if (IST_FAHRT(z)) d.fahrten = d.fahrten.filter((x) => x.id !== z.quelle.id);
         else d.buchungen = d.buchungen.filter((x) => x.id !== z.quelle.id);
       });
+      toast(IST_FAHRT(z) ? 'Fahrt gelöscht' : 'Buchung gelöscht', 'ok');
     }
   }
   neu();
@@ -587,7 +628,8 @@ function abgeleiteteZeile(z, neu) {
     el('td', { style: 'width:132px;white-space:nowrap' }, [
       eingangsKnopf(z, neu),
       el('button.icon-mini', {
-        type: 'button', title: z.entfaellt ? 'Zahlung wieder ansetzen' : 'Zahlung ist ausgefallen',
+        type: 'button', title: z.entfaellt ? 'Zahlung wieder ansetzen'
+          : 'Zahlung ist ausgefallen – abgeleitete Zeilen lassen sich nicht löschen, sie entstehen aus Vertrag, Kosten oder Darlehen',
         text: z.entfaellt ? '↺' : '∅',
         onclick: () => { korrekturSetzen(z, { entfaellt: !z.entfaellt }); neu(); },
       }),
@@ -635,25 +677,29 @@ function manuelleZeile(z, neu) {
 
   return el('tr.zeile-korrigiert', {}, [
     el('td', { style: 'width:150px' }, [tabellenDatum(buchung, 'datum', opt)]),
-    el('td', { text: z.objektName }),
+    state.daten.objekte.length > 1
+      ? el('td', { style: 'min-width:150px' }, [objektAuswahl(buchung, neu)])
+      : el('td', { text: z.objektName }),
     el('td', {}, [kategorieZelle, ...markierungen]),
     el('td', {}, [zuordnungZelle]),
     betragZelle,
     vorgabeZelle,
-    el('td', {}, [tabellenText(buchung, 'notiz', { ...opt, platzhalter: 'Notiz' })]),
-    el('td', { style: 'width:56px;white-space:nowrap' }, [
-      el('button.icon-mini', {
-        type: 'button', title: 'Buchung löschen', html: '&times;',
+    el('td', { style: 'min-width:120px' }, [tabellenText(buchung, 'notiz', { ...opt, platzhalter: 'Notiz' })]),
+    el('td', { style: 'width:96px;white-space:nowrap' }, [
+      el('button.btn.btn-sm.btn-danger', {
+        type: 'button', title: 'Buchung löschen',
         onclick: async () => {
-          const ok = await bestaetigen('Buchung löschen?', `„${zuordnungZelle.value || a.text}" wird endgültig entfernt.`, { okText: 'Löschen', gefahr: true });
+          const ok = await bestaetigen(IST_FAHRT(z) ? 'Fahrt löschen?' : 'Buchung löschen?',
+            `„${zeilenTitel(z)}“ vom ${datum(buchung.datum)} wird endgültig entfernt.`, { okText: 'Löschen', gefahr: true });
           if (!ok) return;
           aendern((d) => {
             if (IST_FAHRT(z)) d.fahrten = d.fahrten.filter((x) => x.id !== buchung.id);
             else d.buchungen = d.buchungen.filter((x) => x.id !== buchung.id);
           });
+          toast(IST_FAHRT(z) ? 'Fahrt gelöscht' : 'Buchung gelöscht', 'ok');
           neu();
         },
-      }),
+      }, ['Löschen']),
     ]),
   ]);
 }

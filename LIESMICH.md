@@ -305,6 +305,7 @@ werden bewusst nicht verglichen; die laufen auf zwei Geräten ohnehin auseinande
 | 35 | Notarielle Beurkundung getrennt vom Übergang von Nutzen und Lasten; Spekulationsfrist ab Beurkundung | fertig |
 | 36 | Mietbeginn am 15.: halbe Kaltmiete im ersten Monat | fertig |
 | 37 | Miete erst nach dem Übergang von Nutzen und Lasten, Warnung bei Mietbeginn davor | fertig |
+| 38 | Buchhaltung: Objekt je Buchung wählbar, deutlicher Löschen-Knopf | fertig |
 
 ## Aufbau des Codes
 
@@ -646,6 +647,11 @@ Bezeichnung und Notiz – Grundsteuer, Versicherung, Handwerkerrechnung, Steuerb
 mehr. Das Datum ist der Tag des tatsächlichen Zahlungsflusses (§ 11 EStG), nicht ein
 Kalendermonat wie bei den Korrekturen. Sie erscheinen sowohl in der Buchhaltung als auch,
 fürs laufende Jahr, direkt in der Objektansicht.
+Das **Objekt** wählst du in der Zeile (am Handy im Fenster); eine neue Buchung bekommt das
+gefilterte Objekt, sonst das zuletzt gewählte. **Löschen** steht als Knopf in der Zeile bzw. im
+Fenster. Abgeleitete Zeilen (Miete, Hausgeld, Zins …) lassen sich nicht löschen, nur
+korrigieren oder als ausgefallen markieren – sie entstehen aus Vertrag, Kosten und Darlehen.
+Um nur die freien Buchungen zu sehen, im Filter *Nur manuell* wählen.
 
 **Erhaltungsaufwand** ist eine eigene Kategorie mit zwei steuerlichen Besonderheiten:
 
