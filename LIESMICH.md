@@ -308,6 +308,7 @@ werden bewusst nicht verglichen; die laufen auf zwei Geräten ohnehin auseinande
 | 38 | Buchhaltung: Objekt je Buchung wählbar, deutlicher Löschen-Knopf | fertig |
 | 39 | Fahrten ohne Objekt (Besichtigungen), Löschen robust, Kennungen repariert | fertig |
 | 40 | Bereitstellungszinsen je Darlehen | fertig |
+| 41 | Abrufe (Teilauszahlungen) je Darlehen | fertig |
 
 ## Aufbau des Codes
 
@@ -403,13 +404,30 @@ fallen mehr Zinsen an – die Darlehensansicht beziffert beides.
 **Bereitstellungszinsen.** Je Darlehen lassen sich das Datum, ab dem sie anfallen, und der Satz
 wahlweise in **% pro Monat** oder **% pro Jahr** eintragen – das andere Feld rechnet sich mit
 (p. a. = 12 × p. M.; üblich 0,25 % pro Monat = 3 % p. a.).
-Berechnet werden sie auf den **noch nicht ausgezahlten Betrag**: Die App kennt eine Auszahlung
-je Darlehen, bis zum Auszahlungstag steht also der volle Betrag aus. Ab dem Datum bis zum Tag
-vor der Auszahlung fällt der Satz je Monat an, angebrochene Monate tagesgenau anteilig. Sie
+Berechnet werden sie auf den **noch nicht ausgezahlten Betrag**: ohne Abrufe bis zum
+Auszahlungstag der volle Betrag, mit Abrufen der jeweils offene Rest (siehe unten). Ab dem Datum
+bis zum Tag vor der letzten Auszahlung fällt der Satz je Monat an, tagesgenau anteilig. Sie
 erscheinen als eigene Zeile in der Buchhaltung (korrigierbar, falls die Bank anders abrechnet),
 zählen im Kapitaldienst, in Liquidität und Forecast und stehen steuerlich bei den
-**Schuldzinsen** im Jahr der Zahlung. Solange sie laufen, warnt das Dashboard. Teilauszahlungen
-(etwa bei Neubau) bildet die App nicht ab.
+**Schuldzinsen** im Jahr der Zahlung. Solange sie laufen, warnt das Dashboard.
+
+**Abrufe (Teilauszahlungen).** Unter den Konditionen eines Darlehens lassen sich die Abrufe
+einzeln mit Datum, Betrag und Notiz erfassen – bereits ausgezahlte und geplante. Ohne Abrufe gilt
+der volle Betrag als am Auszahlungsdatum ausgezahlt, wie bisher. Mit Abrufen:
+- Decken die Abrufe den Darlehensbetrag nicht, gilt der Rest als am Auszahlungsdatum der
+  Konditionen ausgezahlt (frühestens am Tag des letzten Abrufs). Was über den Darlehensbetrag
+  hinausgeht, zählt nicht; die App warnt.
+- **Zinsen** fallen nur auf den abgerufenen Betrag an; ein Abruf trägt Zinsen ab dem Folgemonat,
+  wie die einzelne Auszahlung. Bis zur letzten Auszahlung werden nur Zinsen gezahlt
+  (Teilauszahlungsphase), danach beginnt die Annuität auf den vollen Betrag – oder ab dem
+  Tilgungsstart, wenn der später liegt.
+- **Bereitstellungszinsen** laufen tagesgenau auf den noch nicht abgerufenen Teil und sinken mit
+  jedem Abruf.
+- Der Tilgungsplan zeigt eine Spalte „Abruf“ und kennzeichnet die Monate der Teilauszahlung.
+
+Grenzen: Die Restschuld steigt mit einem Abruf erst zum Folgemonat (wie die Zinsen). Den Abruf
+selbst bucht die App nicht als Zahlungseingang – das Geld geht in der Regel direkt an Bauträger
+oder Verkäufer.
 
 **Tilgungsrechnung:** Die erste Rate fällt im Monat nach der Auszahlung an, Zinsen werden
 monatlich auf die Restschuld berechnet (nachschüssige Annuität). Nach Ablauf der Zinsbindung

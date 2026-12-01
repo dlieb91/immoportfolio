@@ -4,7 +4,7 @@ import { el, leeren, eur, num, datum, uid, heuteISO, toast, bestaetigen } from '
 import { state, aendern, protokollieren, objekt as objektMit, verkehrswert } from '../store.js';
 import {
   sondertilgungPruefen, MINDEST_TILGUNG, ersatzGuthabenZu, ersatzEingezahltBis, anschlussVarianten,
-  bereitstellungszinsen, nochNichtAusgezahlt,
+  bereitstellungszinsen, nochNichtAusgezahlt, auszahlungen, abrufSumme, vollauszahlung,
 } from '../finanzmathematik.js';
 import {
   textFeld, zahlFeld, datumFeld, auswahlFeld, schalterFeld, textBereich,
@@ -68,7 +68,10 @@ export const finanzierungDetail = {
     // Zwei Rückmeldungen: reine Werte ziehen nur Kopf, Kennzahlen und Plan
     // nach, während Darlehensart und Tilgungsersatz-Schalter die Karte
     // umbauen – sonst verlöre man beim Tippen den Fokus.
-    inner.append(neuZeichnend((z) => konditionen(fin, obenNeu, () => { z(); obenNeu(); })));
+    let kondNeu = () => {};
+    inner.append(neuZeichnend((z) => { kondNeu = z; return konditionen(fin, obenNeu, () => { z(); obenNeu(); }); }));
+    // Abrufe ändern auch die Anzeige der Bereitstellungszinsen in den Konditionen
+    inner.append(neuZeichnend((z) => abrufeKarte(fin, () => { z(); kondNeu(); obenNeu(); })));
     inner.append(neuZeichnend((z) => sondertilgungen(fin, () => { z(); obenNeu(); })));
     inner.append(planBox);
     inner.append(anschlussBox);
@@ -105,7 +108,9 @@ function kopf(fin) {
         el('span.badge', { text: art }),
         fin.mitTilgungsersatz ? el('span.badge.blau', { text: 'Tilgungsersatz' }) : null,
         fin.darlehensnummer ? el('span.badge', { text: 'Nr. ' + fin.darlehensnummer }) : null,
-        el('span.badge', { text: 'ausgezahlt ' + datum(fin.auszahlung) }),
+        abrufeVon(fin).length
+          ? el('span.badge', { text: `${abrufeVon(fin).length} ${abrufeVon(fin).length === 1 ? 'Abruf' : 'Abrufe'} · voll ausgezahlt ${vollauszahlung(fin) ? datum(vollauszahlung(fin)) : 'offen'}` })
+          : el('span.badge', { text: 'ausgezahlt ' + datum(fin.auszahlung) }),
         fin.zinsbindungBis
           ? el('span.badge' + (fin.zinsbindungBis < heuteISO() ? '.gelb' : ''), { text: 'Bindung bis ' + datum(fin.zinsbindungBis) })
           : el('span.badge', { text: 'ohne Zinsbindung' }),
@@ -130,7 +135,10 @@ function kennzahlen(fin) {
 
   return el('div.grid.grid-kpi', {}, [
     kachel('Rate / Monat', k.rateAktuell ? eur(k.rateAktuell) : '–', eur(k.rateAktuell * 12, 0) + ' pro Jahr'),
-    kachel('Restschuld heute', eur(k.restschuld, 0), `${num(fortschritt, 1)} % getilgt`, balken(fortschritt)),
+    kachel('Restschuld heute', eur(k.restschuld, 0),
+      nochNichtAusgezahlt(fin, heuteISO()) && abrufeVon(fin).length
+        ? `noch ${eur(nochNichtAusgezahlt(fin, heuteISO()), 0)} nicht abgerufen`
+        : `${num(fortschritt, 1)} % getilgt`, balken(fortschritt)),
     kachel('Restschuld bei Bindungsende',
       k.restschuldZinsbindung != null ? eur(k.restschuldZinsbindung, 0) : '–',
       fin.zinsbindungBis ? datum(fin.zinsbindungBis) : 'keine Zinsbindung'),
@@ -207,19 +215,22 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
   const bereitNeu = () => {
     const heute = heuteISO();
     const offen = nochNichtAusgezahlt(fin, heute);
+    const voll = vollauszahlung(fin);
+    const mitAbrufen = abrufeVon(fin).length > 0;
     offenWert.textContent = eur(offen);
-    offenHint.textContent = !fin.auszahlung ? 'ohne Auszahlungsdatum'
-      : offen ? `bis zur Auszahlung am ${datum(fin.auszahlung)}` : `ausgezahlt am ${datum(fin.auszahlung)}`;
+    offenHint.textContent = !voll ? 'ohne Auszahlungsdatum'
+      : offen ? (mitAbrufen ? `laut Abrufen · voll ausgezahlt am ${datum(voll)}` : `bis zur Auszahlung am ${datum(voll)}`)
+      : `ausgezahlt am ${datum(voll)}`;
     const plan = bereitstellungszinsen(fin);
     const summe = [...plan.values()].reduce((x, y) => x + y, 0);
     const bisHeute = [...plan.entries()].filter(([per]) => per <= heute.slice(0, 7)).reduce((x, [, y]) => x + y, 0);
     bereitWert.textContent = eur(summe);
     bereitHint.textContent = !fin.bereitstellungAb || !fin.bereitstellungszinsMonat
       ? 'Datum und Satz eintragen'
-      : fin.bereitstellungAb >= (fin.auszahlung || '')
+      : fin.bereitstellungAb >= (voll || '')
         ? 'keine – die Auszahlung liegt vor dem Beginn'
-        : `${eur((fin.betrag || 0) * fin.bereitstellungszinsMonat / 100)} je vollem Monat · bisher ${eur(bisHeute)}`
-          + ' · in Buchhaltung, Steuer und Forecast enthalten';
+        : (offen ? `${eur(offen * fin.bereitstellungszinsMonat / 100)} je vollem Monat auf den offenen Betrag · ` : '')
+          + `bisher ${eur(bisHeute)} · in Buchhaltung, Steuer und Forecast enthalten`;
   };
   bereitNeu();
 
@@ -237,7 +248,12 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
     textFeld('Darlehensnummer', fin, 'darlehensnummer', { nach: neuRechnen }),
     auswahlFeld('Darlehensart', fin, 'art', DARLEHENSARTEN, { nach: neuAufbauen }),
     zahlFeld('Darlehensbetrag', fin, 'betrag', { suffix: '€', nach: wertGeaendert }),
-    datumFeld('Auszahlung', fin, 'auszahlung', { hint: 'erste Rate im Folgemonat', nach: () => { bereitNeu(); neuRechnen(); } }),
+    datumFeld('Auszahlung', fin, 'auszahlung', {
+      nach: () => { bereitNeu(); neuRechnen(); },
+      hint: !abrufeVon(fin).length ? 'erste Rate im Folgemonat'
+        : abrufSumme(fin) >= (fin.betrag || 0) - 0.005 ? 'ohne Wirkung – die Abrufe decken den Betrag'
+        : 'für den Rest, der nicht als Abruf erfasst ist',
+    }),
     zahlFeld('Sollzins p. a.', fin, 'sollzins', { suffix: '%', nach: neuRechnen }),
     zahlFeld('Anfängliche Tilgung', fin, 'tilgungAnfang', {
       suffix: '%', nach: neuRechnen,
@@ -364,6 +380,100 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
     ]),
     ersatzHinweis,
     ersatzFelder,
+  ]);
+}
+
+/* ---------- Abrufe ---------- */
+
+/** Erfasste Abrufe mit Datum und Betrag. */
+const abrufeVon = (fin) => (fin.abrufe || []).filter((a) => a?.datum && a.betrag > 0);
+
+/**
+ * Abrufe (Teilauszahlungen): wann wie viel vom Darlehen genommen wurde
+ * oder geplant ist. Daraus rechnen Tilgungsplan (Zinsen nur auf den
+ * abgerufenen Betrag) und Bereitstellungszinsen (auf den offenen Rest).
+ */
+function abrufeKarte(fin, neuZeichnen) {
+  const heute = heuteISO();
+  const liste = [...(fin.abrufe || [])].sort((a, b) => String(a.datum || '9').localeCompare(String(b.datum || '9')));
+  const betrag = fin.betrag || 0;
+  const summe = abrufSumme(fin);
+  const offen = Math.max(0, betrag - summe);
+  const rest = auszahlungen(fin).find((a) => a.rest);
+
+  const eingabeOpt = { umbauen: neuZeichnen };
+  const zeilen = liste.map((a) => el('tr', {}, [
+    el('td', { style: 'width:160px' }, [tabellenDatum(a, 'datum', eingabeOpt)]),
+    el('td', { style: 'width:160px' }, [tabellenZahl(a, 'betrag', eingabeOpt)]),
+    el('td', { style: 'width:110px' }, [
+      !a.datum ? null
+        : a.datum <= heute ? el('span.badge.gruen', { text: 'ausgezahlt' }) : el('span.badge.blau', { text: 'geplant' }),
+    ]),
+    el('td', {}, [tabellenText(a, 'notiz', { platzhalter: 'Notiz, z. B. Rechnung Bauträger' })]),
+    el('td', { style: 'width:40px' }, [el('button.icon-mini', {
+      type: 'button', title: 'Abruf entfernen', html: '&times;',
+      onclick: () => { aendern(() => { fin.abrufe = fin.abrufe.filter((x) => x !== a); }); neuZeichnen(); },
+    })]),
+  ]));
+
+  const inhalt = liste.length
+    ? el('div.plan-scroll', {}, [el('table.data.kompakt', { style: 'min-width:640px' }, [
+        el('thead', {}, [el('tr', {}, [
+          el('th', { text: 'Datum' }),
+          el('th', { style: 'text-align:right', text: 'Betrag (€)' }),
+          el('th', { text: 'Stand' }),
+          el('th', { text: 'Notiz' }), el('th', {}),
+        ])]),
+        el('tbody', {}, zeilen),
+        el('tfoot', {}, [
+          el('tr', {}, [
+            el('td', { text: 'Abgerufen', style: 'font-weight:600' }),
+            el('td.num', { text: eur(summe), style: 'font-weight:600' }),
+            el('td', {}), el('td', {}), el('td', {}),
+          ]),
+          el('tr', {}, [
+            el('td', { text: 'Noch offen' }),
+            el('td.num', { text: eur(offen) }),
+            el('td', {}), el('td', {}), el('td', {}),
+          ]),
+        ]),
+      ])])
+    : null;
+  const restText = liste.length
+    ? el('div.faint', {
+        style: 'font-size:12.5px;margin-top:8px',
+        text: !offen ? 'Darlehen voll abgerufen.'
+          : rest ? `Der offene Rest von ${eur(offen)} gilt als am ${datum(rest.datum)} ausgezahlt (Feld „Auszahlung" in den Konditionen).`
+          : 'Ohne Auszahlungsdatum in den Konditionen bleibt der Rest offen.',
+      })
+    : el('div.faint', {
+        style: 'font-size:13px',
+        text: fin.auszahlung
+          ? `Keine Abrufe erfasst – der volle Betrag gilt als am ${datum(fin.auszahlung)} ausgezahlt.`
+          : 'Keine Abrufe erfasst.',
+      });
+
+  const zuViel = summe > betrag + 0.005
+    ? hinweis(`<strong>Die Abrufe übersteigen den Darlehensbetrag um ${eur(summe - betrag)}.</strong> `
+      + 'Gerechnet wird höchstens mit dem Darlehensbetrag – bitte Abrufe oder Betrag prüfen.', 'warn')
+    : null;
+
+  return abschnitt('Abrufe', 'Teilauszahlungen mit Datum – daraus rechnen Zinsen und Bereitstellungszinsen', [
+    inhalt,
+    restText,
+    zuViel,
+    liste.length ? hinweis('Bis zur letzten Auszahlung zahlst du nur Zinsen auf den abgerufenen Betrag, '
+      + 'ein Abruf trägt Zinsen ab dem Folgemonat. Danach beginnt die Rate mit Tilgung auf den vollen Betrag '
+      + '(oder ab dem Tilgungsstart). Bereitstellungszinsen laufen tagesgenau auf den noch nicht abgerufenen Teil.') : null,
+    el('button.btn.btn-sm', {
+      type: 'button', style: 'margin-top:12px',
+      onclick: () => {
+        aendern(() => {
+          fin.abrufe = [...(fin.abrufe || []), { id: uid('abruf'), datum: heute, betrag: offen > 0.005 ? Math.round(offen * 100) / 100 : null, notiz: '' }];
+        });
+        neuZeichnen();
+      },
+    }, ['+ Abruf']),
   ]);
 }
 
@@ -572,10 +682,13 @@ function tilgungsplanKarte(fin, neuZeichnen) {
     ? String(fin.tilgungStart).slice(0, 7) : null;
   const tilgungsfrei = (m) => abMonat && m.datum.slice(0, 7) < abMonat;
   const freieRaten = abMonat ? plan.monate.filter(tilgungsfrei).length : 0;
+  const abrufSpalte = plan.mitAbrufen;
+  const teilauszahlung = (m) => abrufSpalte && m.auszahlungsphase;
 
   const zeilen = planAnsicht === 'jahre'
     ? plan.jahre.map((j) => el('tr' + (j.jahr === Number(heute.slice(0, 4)) ? '.zeile-aktiv' : ''), {}, [
         el('td', { text: String(j.jahr) }),
+        abrufSpalte ? el('td.num', { text: j.abruf ? eur(j.abruf, 0) : '–' }) : null,
         el('td.num', { text: num(j.zinssatz, 2) + ' %' }),
         el('td.num', { text: eur(j.rate, 0) }),
         el('td.num', { text: eur(j.zins, 0) }),
@@ -588,8 +701,10 @@ function tilgungsplanKarte(fin, neuZeichnen) {
     : plan.monate.map((m) => el('tr' + (m.datum.slice(0, 7) === heute.slice(0, 7) ? '.zeile-aktiv' : ''), {}, [
         el('td', { style: 'white-space:nowrap' }, [
           datum(m.datum).slice(3),
-          tilgungsfrei(m) ? el('span.badge.blau', { text: 'tilgungsfrei', style: 'margin-left:6px' }) : null,
+          teilauszahlung(m) ? el('span.badge.blau', { text: 'Teilauszahlung', style: 'margin-left:6px' })
+            : tilgungsfrei(m) ? el('span.badge.blau', { text: 'tilgungsfrei', style: 'margin-left:6px' }) : null,
         ]),
+        abrufSpalte ? el('td.num', { text: m.abruf ? eur(m.abruf, 0) : '–' }) : null,
         el('td.num', { text: num(m.zinssatz, 2) + ' %' }),
         el('td.num', { text: eur(m.rate) }),
         el('td.num', { text: eur(m.zins) }),
@@ -609,6 +724,7 @@ function tilgungsplanKarte(fin, neuZeichnen) {
         el('h2', { text: 'Tilgungsplan' }),
         el('div.sub', {
           text: `${plan.monate.length} Raten · ${num(plan.laufzeitMonate / 12, 1)} Jahre`
+            + (abrufSpalte ? ` · ${plan.monate.filter(teilauszahlung).length} in der Teilauszahlung` : '')
             + (freieRaten ? ` · davon ${freieRaten} tilgungsfrei` : '')
             + (plan.volltilgung ? ` · Volltilgung ${datum(plan.volltilgung)}` : ' · keine Volltilgung im Betrachtungszeitraum'),
         }),
@@ -619,6 +735,7 @@ function tilgungsplanKarte(fin, neuZeichnen) {
       el('table.data.kompakt', {}, [
         el('thead', {}, [el('tr', {}, [
           el('th', { text: planAnsicht === 'jahre' ? 'Jahr' : 'Monat' }),
+          abrufSpalte ? el('th', { style: 'text-align:right', text: 'Abruf', title: 'wirksam ab diesem Monat' }) : null,
           el('th', { style: 'text-align:right', text: 'Zins %' }),
           el('th', { style: 'text-align:right', text: 'Rate' }),
           el('th', { style: 'text-align:right', text: 'Zinsanteil' }),
@@ -631,6 +748,7 @@ function tilgungsplanKarte(fin, neuZeichnen) {
         el('tbody', {}, zeilen),
         el('tfoot', {}, [el('tr', {}, [
           el('td', { text: 'Summe', style: 'font-weight:600' }),
+          abrufSpalte ? el('td.num', { text: eur(plan.monate.reduce((x, m) => x + m.abruf, 0), 0), style: 'font-weight:600' }) : null,
           el('td', {}),
           el('td.num', { text: eur(summeRate, 0), style: 'font-weight:600' }),
           el('td.num', { text: eur(plan.zinsenGesamt, 0), style: 'font-weight:600' }),

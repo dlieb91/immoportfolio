@@ -175,7 +175,7 @@ function startFehler(titel, html) {
 /* Datum der veröffentlichten Programmfassung – unten in der Seitenleiste.
    Damit lässt sich prüfen, ob eine Korrektur schon geladen ist. Bei jeder
    Veröffentlichung nachziehen. */
-const PROGRAMMSTAND = '01.12.2026 e';
+const PROGRAMMSTAND = '01.12.2026 f';
 
 function offlineVorbereiten() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;

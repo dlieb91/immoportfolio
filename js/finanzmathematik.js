@@ -37,44 +37,94 @@ export function annuitaet(betrag, sollzins, tilgung) {
 }
 
 /**
- * Noch nicht ausgezahlter Betrag zu einem Stichtag. Die App kennt eine
- * Auszahlung je Darlehen: bis zum Auszahlungstag steht der volle Betrag
- * aus, danach nichts mehr.
+ * Auszahlungen eines Darlehens, nach Datum sortiert: [{datum, betrag, rest}].
+ *
+ * Ohne Abrufe: eine Auszahlung des vollen Betrags am Auszahlungsdatum.
+ * Mit Abrufen: die Abrufe in zeitlicher Folge, zusammen höchstens bis zum
+ * Darlehensbetrag (was darüber hinausgeht, zählt nicht). Decken sie den
+ * Betrag nicht, gilt der Rest als am Auszahlungsdatum abgerufen – frühestens
+ * am Tag des letzten Abrufs (`rest: true`). Ohne Auszahlungsdatum bleibt
+ * der Rest offen.
+ */
+export function auszahlungen(fin) {
+  const betrag = fin?.betrag || 0;
+  if (!betrag) return [];
+  const abrufe = (fin.abrufe || [])
+    .filter((a) => a?.datum && a.betrag > 0)
+    .sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0));
+  if (!abrufe.length) return fin.auszahlung ? [{ datum: fin.auszahlung, betrag, rest: false }] : [];
+  const raus = [];
+  let summe = 0;
+  for (const a of abrufe) {
+    const b = Math.min(a.betrag, betrag - summe);
+    if (b <= 0.005) break;
+    raus.push({ datum: a.datum, betrag: b, rest: false });
+    summe += b;
+  }
+  const offen = betrag - summe;
+  if (offen > 0.005 && fin.auszahlung) {
+    const letzter = raus.at(-1).datum;
+    raus.push({ datum: fin.auszahlung > letzter ? fin.auszahlung : letzter, betrag: offen, rest: true });
+  }
+  return raus;
+}
+
+/** Summe der Abrufe, wie erfasst (ohne angenommenen Rest, ohne Kappung). */
+export function abrufSumme(fin) {
+  return (fin?.abrufe || []).reduce((s, a) => s + (a?.datum && a.betrag > 0 ? a.betrag : 0), 0);
+}
+
+/**
+ * Noch nicht ausgezahlter Betrag zu einem Stichtag: Darlehensbetrag minus
+ * alles, was bis einschließlich Stichtag ausgezahlt ist. Ohne Abrufe: bis
+ * zum Auszahlungstag der volle Betrag, danach nichts mehr.
  */
 export function nochNichtAusgezahlt(fin, stichtag) {
-  if (!fin?.betrag || !fin.auszahlung) return 0;
-  return stichtag < fin.auszahlung ? fin.betrag : 0;
+  const liste = auszahlungen(fin);
+  if (!liste.length) return 0;
+  const raus = liste.reduce((s, a) => s + (a.datum <= stichtag ? a.betrag : 0), 0);
+  return Math.max(0, (fin.betrag || 0) - raus);
+}
+
+/** Tag der letzten Auszahlung (Vollauszahlung), null ohne Auszahlungen. */
+export function vollauszahlung(fin) {
+  return auszahlungen(fin).at(-1)?.datum || null;
 }
 
 /**
  * Bereitstellungszinsen je Monat ('JJJJ-MM' → Betrag).
  *
- * Ab `bereitstellungAb` bis zum Tag vor der Auszahlung auf den noch nicht
- * ausgezahlten Betrag, mit dem Satz in % **pro Monat** (üblich 0,25 %).
- * Ein angebrochener Monat zählt tagesgenau anteilig. Fällig im jeweiligen
- * Monat – die Bank belastet sie meist monatlich oder mit der Auszahlung.
- * Steuerlich Finanzierungskosten wie Schuldzinsen, im Jahr der Zahlung.
+ * Ab `bereitstellungAb` bis zum Tag vor der letzten Auszahlung auf den noch
+ * nicht ausgezahlten Betrag, mit dem Satz in % **pro Monat** (üblich 0,25 %).
+ * Mit Abrufen sinkt die Bemessung ab dem Tag jedes Abrufs. Ein angebrochener
+ * Monat zählt tagesgenau anteilig. Fällig im jeweiligen Monat – die Bank
+ * belastet sie meist monatlich oder mit der Auszahlung. Steuerlich
+ * Finanzierungskosten wie Schuldzinsen, im Jahr der Zahlung.
  */
 export function bereitstellungszinsen(fin) {
   const raus = new Map();
   const satz = fin?.bereitstellungszinsMonat;
   const ab = fin?.bereitstellungAb;
-  const bis = fin?.auszahlung;
+  const liste = auszahlungen(fin);
+  const bis = liste.at(-1)?.datum;
   if (!satz || !ab || !bis || !fin.betrag || ab >= bis) return raus;
   const tag = (iso) => { const [j, m, t] = iso.split('-').map(Number); return Date.UTC(j, m - 1, t); };
   const TAG = 86400000;
+  const wechsel = liste.map((a) => tag(a.datum));   // ab diesen Tagen sinkt der offene Betrag
   let von = tag(ab);
-  const ende = tag(bis);                       // Auszahlungstag selbst kostet nichts mehr
+  const ende = tag(bis);                       // Tag der letzten Auszahlung kostet nichts mehr
   while (von < ende) {
     const d = new Date(von);
     const j = d.getUTCFullYear(), m = d.getUTCMonth();
     const monatsende = Date.UTC(j, m + 1, 1);
     const tageImMonat = (monatsende - Date.UTC(j, m, 1)) / TAG;
-    const tage = (Math.min(monatsende, ende) - von) / TAG;
+    const naechster = wechsel.find((w) => w > von) ?? ende;
+    const bisHier = Math.min(monatsende, ende, naechster);
+    const tage = (bisHier - von) / TAG;
     const betrag = nochNichtAusgezahlt(fin, new Date(von).toISOString().slice(0, 10)) * satz / 100 * tage / tageImMonat;
     const periode = `${j}-${String(m + 1).padStart(2, '0')}`;
     raus.set(periode, Math.round(((raus.get(periode) || 0) + betrag) * 100) / 100);
-    von = monatsende;
+    von = bisHier;
   }
   return raus;
 }
@@ -88,12 +138,21 @@ export function bereitstellungszinsen(fin) {
  */
 export function tilgungsplan(fin, anschlusszins = null) {
   const betrag = fin?.betrag || 0;
-  const start = fin?.auszahlung;
+  /* Auszahlungen: ohne Abrufe eine einzige am Auszahlungsdatum. Ein Abruf
+     trägt Zinsen ab dem Folgemonat – wie bisher die eine Auszahlung, deren
+     erste Rate im Folgemonat fällig ist. Bis zur letzten Auszahlung werden
+     nur Zinsen auf den abgerufenen Betrag gezahlt; danach beginnt die
+     Annuität auf den vollen Betrag. */
+  const liste = auszahlungen(fin);
+  const start = liste[0]?.datum;
   const leer = {
     monate: [], jahre: [], rateStart: 0, zinsenGesamt: 0, laufzeitMonate: 0, volltilgung: null,
-    bereitstellung: new Map(), bereitstellungJahre: new Map(),
+    bereitstellung: new Map(), bereitstellungJahre: new Map(), mitAbrufen: false,
   };
   if (!betrag || !start) return leer;
+  const mitAbrufen = (fin.abrufe || []).some((a) => a?.datum && a.betrag > 0);
+  const vollMonat = liste.at(-1).datum.slice(0, 7);
+  let naechsterAbruf = 0;
 
   const zinsProzent = fin.sollzins || 0;
   const anschlussProzent = fin.anschlusszins ?? anschlusszins ?? zinsProzent;
@@ -126,7 +185,8 @@ export function tilgungsplan(fin, anschlusszins = null) {
   }
 
   let [jahr, monat] = start.split('-').map(Number);
-  let rest = betrag;
+  let rest = 0;
+  let ausgezahlt = 0;
   let rate = ohneTilgung ? 0 : annuitaet(betrag, zinsProzent, tilgProzent);
   let zinssatzAktuell = zinsProzent;
   let umgestellt = false;
@@ -135,10 +195,21 @@ export function tilgungsplan(fin, anschlusszins = null) {
   const monate = [];
   let zinsenGesamt = 0;
 
-  for (let i = 0; i < MAX_MONATE && rest > 0.005; i++) {
+  for (let i = 0; i < MAX_MONATE && (rest > 0.005 || naechsterAbruf < liste.length); i++) {
     [jahr, monat] = plusMonat(jahr, monat);
     const key = monatsSchluessel(jahr, monat);
     const stichtag = `${key}-01`;
+
+    // Abrufe der Vormonate erhöhen die Schuld zu Beginn dieses Monats
+    let abruf = 0;
+    while (naechsterAbruf < liste.length && liste[naechsterAbruf].datum.slice(0, 7) < key) {
+      abruf += liste[naechsterAbruf].betrag;
+      naechsterAbruf++;
+    }
+    rest += abruf;
+    ausgezahlt += abruf;
+    // Bis zur letzten Auszahlung nur Zinsen (Teilauszahlungsphase)
+    const auszahlungsphase = key <= vollMonat;
 
     // Zinsbindung abgelaufen -> Anschlusszins
     const inBindung = !fin.zinsbindungBis || stichtag <= fin.zinsbindungBis;
@@ -161,7 +232,7 @@ export function tilgungsplan(fin, anschlusszins = null) {
     const zins = rest * zinssatzAktuell / 100 / 12;
     zinsenGesamt += zins;
 
-    const tilgungsfrei = ohneTilgung || (tilgungAbMonat && key < tilgungAbMonat);
+    const tilgungsfrei = ohneTilgung || auszahlungsphase || (tilgungAbMonat && key < tilgungAbMonat);
     if (tilgungsfrei) {
       warTilgungsfrei = true;
     } else if (warTilgungsfrei) {
@@ -186,6 +257,7 @@ export function tilgungsplan(fin, anschlusszins = null) {
 
     monate.push({
       key, datum: stichtag, jahr,
+      abruf, ausgezahlt, auszahlungsphase,
       restschuldAnfang: rest,
       rate: (tilgungsfrei ? zins : Math.min(rate, zins + tilgung)) + ersatzRate,
       zins, tilgung, sondertilgung,
@@ -207,7 +279,7 @@ export function tilgungsplan(fin, anschlusszins = null) {
     if (!jahreMap.has(m.jahr)) {
       jahreMap.set(m.jahr, {
         jahr: m.jahr, rate: 0, zins: 0, tilgung: 0, sondertilgung: 0,
-        tilgungsersatz: 0, ersatzErtrag: 0,
+        tilgungsersatz: 0, ersatzErtrag: 0, abruf: 0,
         restschuldAnfang: m.restschuldAnfang, restschuldEnde: m.restschuldEnde,
         ersatzGuthaben: m.ersatzGuthaben, ersatzEingezahlt: m.ersatzEingezahlt,
         zinssatz: m.zinssatz,
@@ -215,6 +287,7 @@ export function tilgungsplan(fin, anschlusszins = null) {
     }
     const j = jahreMap.get(m.jahr);
     j.rate += m.rate; j.zins += m.zins; j.tilgung += m.tilgung; j.sondertilgung += m.sondertilgung;
+    j.abruf += m.abruf;
     j.tilgungsersatz += m.tilgungsersatz; j.ersatzErtrag += m.ersatzErtrag;
     j.restschuldEnde = m.restschuldEnde;
     j.ersatzGuthaben = m.ersatzGuthaben;
@@ -232,6 +305,7 @@ export function tilgungsplan(fin, anschlusszins = null) {
   return {
     bereitstellung,
     bereitstellungJahre,
+    mitAbrufen,
     monate,
     jahre: [...jahreMap.values()],
     rateStart: monate[0]?.rate || 0,
@@ -276,6 +350,21 @@ export function restschuldZu(plan, stichtag, betrag = 0) {
   return rest;
 }
 
+/**
+ * Im Plan ausgezahlter Betrag zu einem Stichtag (Abrufe zählen ab dem
+ * Folgemonat, wie in der Restschuld). Vor der ersten Rate: der Stand der
+ * ersten Rate – so bleibt „getilgt" dort 0.
+ */
+export function ausgezahltZu(plan, stichtag, betrag = 0) {
+  if (!plan.monate.length) return betrag;
+  let wert = plan.monate[0].ausgezahlt ?? betrag;
+  for (const m of plan.monate) {
+    if (m.datum > stichtag) break;
+    wert = m.ausgezahlt ?? betrag;
+  }
+  return wert;
+}
+
 /** Summe der Zinsen bis zu einem Stichtag. */
 export function zinsenBis(plan, stichtag) {
   let summe = 0;
@@ -302,7 +391,7 @@ export function darlehenKennzahlen(fin, stichtag, plan) {
     rateAktuell: laufend ? laufend.rate : 0,
     rateStart: plan.rateStart,
     restschuld,
-    getilgt: (fin.betrag || 0) - restschuld,
+    getilgt: Math.max(0, ausgezahltZu(plan, stichtag, fin.betrag || 0) - restschuld),
     zinsenGezahlt: zinsenBis(plan, stichtag),
     zinsenGesamt: plan.zinsenGesamt,
     restschuldZinsbindung: fin.zinsbindungBis ? restschuldZu(plan, fin.zinsbindungBis, fin.betrag || 0) : null,

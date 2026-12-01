@@ -628,6 +628,9 @@ export function neueFinanzierung(objektId) {
        Betrag, bis zur Auszahlung. Satz in % pro Monat, wie im Vertrag. */
     bereitstellungAb: null,
     bereitstellungszinsMonat: null,
+    /* Abrufe (Teilauszahlungen) {id, datum, betrag, notiz}. Leer = der volle
+       Betrag wird am Auszahlungsdatum ausgezahlt. */
+    abrufe: [],
     notizen: '',
   };
 }

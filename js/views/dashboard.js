@@ -12,6 +12,7 @@ import {
 import { erhoehbareVertraege, anstehendeAnpassungen } from '../mieterhoehung.js';
 import { liquiditaetsvorschau } from '../liquiditaet.js';
 import { laufenderMonat } from '../zahlungen.js';
+import { nochNichtAusgezahlt, vollauszahlung } from '../finanzmathematik.js';
 import { speicher } from '../storage.js';
 
 export const dashboard = {
@@ -411,12 +412,12 @@ function warnungen() {
   /* Laufende Bereitstellungszinsen: Darlehen, die noch nicht ausgezahlt sind,
      obwohl die bereitstellungsfreie Zeit vorbei ist. */
   const bereit = d.finanzierungen.filter((f) => f.bereitstellungAb && f.bereitstellungszinsMonat && f.betrag
-    && f.auszahlung && f.bereitstellungAb <= heute && heute < f.auszahlung);
+    && f.bereitstellungAb <= heute && nochNichtAusgezahlt(f, heute) > 0 && vollauszahlung(f));
   if (bereit.length) {
     punkte.push({
       art: 'warn', ziel: `#/finanzierung?id=${bereit[0].id}`,
       text: `Bereitstellungszinsen laufen: ${bereit.length === 1 ? 'ein Darlehen' : bereit.length + ' Darlehen'} noch nicht ausgezahlt`,
-      detail: bereit.slice(0, 3).map((f) => `${f.bank || 'Darlehen'}: ${eur(f.betrag * f.bereitstellungszinsMonat / 100, 0)} / Monat bis ${datum(f.auszahlung)}`).join(' · '),
+      detail: bereit.slice(0, 3).map((f) => `${f.bank || 'Darlehen'}: ${eur(nochNichtAusgezahlt(f, heute) * f.bereitstellungszinsMonat / 100, 0)} / Monat bis ${datum(vollauszahlung(f))}`).join(' · '),
     });
   }
 
