@@ -1596,7 +1596,7 @@ function buchungenKarte(o, neuZeichnen, kennzahlenNeu) {
       el('td', { style: 'width:40px' }, [el('button.icon-mini', {
         type: 'button', title: 'Buchung löschen', html: '&times;',
         onclick: () => {
-          aendern((d) => { d.buchungen = d.buchungen.filter((x) => x !== b); });
+          aendern((d) => { d.buchungen = d.buchungen.filter((x) => x.id !== b.id); });
           kennzahlenNeu(); neuZeichnen();
         },
       })]),
@@ -1612,7 +1612,7 @@ function buchungenKarte(o, neuZeichnen, kennzahlenNeu) {
     el('td', { style: 'width:40px' }, [el('button.icon-mini', {
       type: 'button', title: 'Fahrt löschen', html: '&times;',
       onclick: () => {
-        aendern((d) => { d.fahrten = d.fahrten.filter((x) => x !== f); });
+        aendern((d) => { d.fahrten = d.fahrten.filter((x) => x.id !== f.id); });
         kennzahlenNeu(); neuZeichnen();
       },
     })]),

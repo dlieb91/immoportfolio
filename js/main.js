@@ -172,6 +172,11 @@ function startFehler(titel, html) {
  * verlangt. Scheitert das, laeuft die App einfach ohne Offline-Faehigkeit
  * weiter; ein Grund zum Abbrechen ist es nicht.
  */
+/* Datum der veröffentlichten Programmfassung – unten in der Seitenleiste.
+   Damit lässt sich prüfen, ob eine Korrektur schon geladen ist. Bei jeder
+   Veröffentlichung nachziehen. */
+const PROGRAMMSTAND = '01.12.2026 b';
+
 function offlineVorbereiten() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
   /* Uebernimmt ein neuer Service Worker, laufen die bereits geladenen Module
@@ -566,7 +571,7 @@ function chromeAktualisieren() {
   const d = state.daten;
   $('#portfolioName').textContent = d.meta.name;
   const version = $('#version');
-  if (version) version.textContent = `v1.0 · Schema ${d.schemaVersion}`;
+  if (version) version.textContent = `v1.0 · Schema ${d.schemaVersion} · Stand ${PROGRAMMSTAND}`;
   $('#folderName').textContent = speicher.ordnerName || 'Ordner';
 
   // Titel kann sich mit den Daten aendern (z. B. Objektbezeichnung)

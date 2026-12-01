@@ -242,6 +242,25 @@ function objektAuswahl(eintrag, nach) {
   }, state.daten.objekte.map((o) => el('option', { value: o.id, selected: o.id === eintrag.objektId }, [o.bezeichnung || 'Ohne Bezeichnung'])));
 }
 
+/**
+ * Löscht eine freie Buchung oder Fahrt über ihre ID – aus **beiden** Listen.
+ * Die IDs sind eindeutig (buch-…, fahrt-…), ein Treffer in der falschen Liste
+ * ist also ausgeschlossen. So hängt das Löschen nicht davon ab, wie die
+ * Zeile eingeordnet wurde. Liefert true, wenn wirklich etwas entfernt wurde.
+ */
+function eintragLoeschen(id) {
+  if (!id) return false;
+  const vorher = state.daten.buchungen.length + state.daten.fahrten.length;
+  aendern((d) => {
+    d.buchungen = d.buchungen.filter((x) => x.id !== id);
+    d.fahrten = d.fahrten.filter((x) => x.id !== id);
+  });
+  const geloescht = state.daten.buchungen.length + state.daten.fahrten.length < vorher;
+  if (geloescht) toast('Gelöscht', 'ok');
+  else toast('Die Zeile ließ sich nicht löschen. Bitte die App neu laden (Einstellungen → Programm erneuern) und es noch einmal versuchen.', 'err');
+  return geloescht;
+}
+
 /** Legt eine Buchung oder Fahrt an. Am Handy öffnet sich gleich ihr Fenster. */
 function anlegen(art, neu) {
   // Objekt: das gefilterte, sonst das zuletzt gewählte, sonst das erste
@@ -458,13 +477,7 @@ async function zeileBearbeiten(z, neu) {
   if (wahl === 'zuruecksetzen') korrekturEntfernen(z);
   if (wahl === 'loeschen') {
     const ok = await bestaetigen('Buchung löschen?', `„${zeilenTitel(z)}“ wird endgültig entfernt.`, { okText: 'Löschen', gefahr: true });
-    if (ok) {
-      aendern((d) => {
-        if (IST_FAHRT(z)) d.fahrten = d.fahrten.filter((x) => x.id !== z.quelle.id);
-        else d.buchungen = d.buchungen.filter((x) => x.id !== z.quelle.id);
-      });
-      toast(IST_FAHRT(z) ? 'Fahrt gelöscht' : 'Buchung gelöscht', 'ok');
-    }
+    if (ok) eintragLoeschen(z.quelle?.id);
   }
   neu();
 }
@@ -697,11 +710,7 @@ function manuelleZeile(z, neu) {
           const ok = await bestaetigen(IST_FAHRT(z) ? 'Fahrt löschen?' : 'Buchung löschen?',
             `„${zeilenTitel(z)}“ vom ${datum(buchung.datum)} wird endgültig entfernt.`, { okText: 'Löschen', gefahr: true });
           if (!ok) return;
-          aendern((d) => {
-            if (IST_FAHRT(z)) d.fahrten = d.fahrten.filter((x) => x.id !== buchung.id);
-            else d.buchungen = d.buchungen.filter((x) => x.id !== buchung.id);
-          });
-          toast(IST_FAHRT(z) ? 'Fahrt gelöscht' : 'Buchung gelöscht', 'ok');
+          eintragLoeschen(buchung.id);
           neu();
         },
       }, ['Löschen']),
