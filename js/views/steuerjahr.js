@@ -9,6 +9,7 @@ import { el, leeren, eur, num, toast, csvZeile, datum, druckKnopf } from '../uti
 import { state } from '../store.js';
 import {
   anlageVPortfolio, anlageVAufstellung, verteilungenOffen, werbungskostenHerleitung,
+  sonstigeFahrten,
 } from '../buchhaltung.js';
 import { hinweis } from '../felder.js';
 import { kostenplan } from '../nebenkostenplan.js';
@@ -48,6 +49,8 @@ export const steuerjahr = {
       + 'Buchung der Kategorie „Erhaltungsaufwand“.'
     ));
     inner.append(aufstellungKarte('Portfolio gesamt', portfolio));
+    const ohneObjekt = fahrtenOhneObjektKarte(jahr);
+    if (ohneObjekt) inner.append(ohneObjekt);
     const nk = nebenkostenKarte(jahr);
     if (nk) inner.append(nk);
     for (const o of state.daten.objekte) {
@@ -69,6 +72,49 @@ export const steuerjahr = {
     }
   },
 };
+
+/**
+ * Fahrten zu Besichtigungen von Wohnungen, die nicht gekauft wurden. Sie
+ * gehören zu keinem Objekt und stehen deshalb nur in der Portfolio-Summe –
+ * hier mit ihrer Herleitung.
+ */
+function fahrtenOhneObjektKarte(jahr) {
+  const liste = sonstigeFahrten(jahr);
+  if (!liste.length) return null;
+  const summe = liste.reduce((s, x) => s + x.betrag, 0);
+  return el('div.card', {}, [
+    el('div.card-head', {}, [
+      el('div', {}, [
+        el('h2', { text: 'Fahrten zu Besichtigungen (ohne Objekt)' }),
+        el('div.sub', { text: `${liste.length} Fahrt${liste.length === 1 ? '' : 'en'} · ${eur(summe)} · in der Portfolio-Summe enthalten` }),
+      ]),
+    ]),
+    el('div.plan-scroll', {}, [
+      el('table.data.kompakt.liste', {}, [
+        el('thead', {}, [el('tr', {}, [
+          el('th', { text: 'Datum' }),
+          el('th', { text: 'Besichtigtes Objekt' }),
+          el('th', { text: 'Anlass' }),
+          el('th', { style: 'text-align:right', text: 'km' }),
+          el('th', { style: 'text-align:right', text: 'Betrag' }),
+        ])]),
+        el('tbody', {}, liste.map(({ fahrt, betrag }) => el('tr', {}, [
+          el('td', { text: datum(fahrt.datum) }),
+          el('td', { text: fahrt.ziel || '–' }),
+          el('td', { text: [fahrt.anlass, fahrt.notiz].filter(Boolean).join(' · ') || '–' }),
+          el('td.num', { text: num(fahrt.km || 0, 0) }),
+          el('td.num', { text: eur(betrag) }),
+        ]))),
+      ]),
+    ]),
+    el('div', { style: 'padding:12px 18px;border-top:1px solid var(--border)' }, [
+      el('div.hint', { text: 'Fahrten zu Besichtigungen sind als vorab entstandene bzw. vergebliche Werbungskosten bei '
+        + 'Vermietung und Verpachtung im Jahr der Fahrt abziehbar – vorausgesetzt, die Absicht, eine Immobilie zur '
+        + 'Vermietung zu erwerben, ist ernsthaft und belegbar (Notizen zu Anlass und Objekt helfen). '
+        + 'In der Erklärung gehören sie keinem bestimmten Objekt; wohin sie eingetragen werden, klärt der Steuerberater.' }),
+    ]),
+  ]);
+}
 
 /**
  * Erhaltungsaufwand, der nach § 82b EStDV noch auf kuenftige Jahre verteilt

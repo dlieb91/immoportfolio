@@ -340,6 +340,21 @@ export function fahrtBetrag(fahrt, einstellungen) {
   return km * satz * (fahrt.hinRueck === false ? 1 : 2);
 }
 
+/**
+ * Fahrten ohne Objekt (Besichtigungen nicht gekaufter Wohnungen) eines
+ * Jahres. Sie gehören zu keinem Objekt, mindern aber die Einkünfte aus
+ * Vermietung im Jahr der Fahrt (vorab entstandene bzw. vergebliche
+ * Werbungskosten, sofern die Vermietungsabsicht ernsthaft ist).
+ */
+export function sonstigeFahrten(jahr, bisMonat = 12) {
+  return (state.daten.fahrten || [])
+    .filter((f) => f.objektId === 'sonstige' && imZeitraum(f.datum, jahr, bisMonat))
+    .map((f) => ({ fahrt: f, betrag: fahrtBetrag(f, state.daten.einstellungen) }));
+}
+
+export const sonstigeFahrtenSumme = (jahr, bisMonat = 12) =>
+  sonstigeFahrten(jahr, bisMonat).reduce((s, x) => s + x.betrag, 0);
+
 /** Datum faellt in [Jahr-01-01 .. Jahr-bisMonat-Monatsende]. */
 function imZeitraum(datum, jahr, bisMonat) {
   if (!datum) return false;

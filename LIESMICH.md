@@ -306,6 +306,7 @@ werden bewusst nicht verglichen; die laufen auf zwei Geräten ohnehin auseinande
 | 36 | Mietbeginn am 15.: halbe Kaltmiete im ersten Monat | fertig |
 | 37 | Miete erst nach dem Übergang von Nutzen und Lasten, Warnung bei Mietbeginn davor | fertig |
 | 38 | Buchhaltung: Objekt je Buchung wählbar, deutlicher Löschen-Knopf | fertig |
+| 39 | Fahrten ohne Objekt (Besichtigungen), Löschen robust, Kennungen repariert | fertig |
 
 ## Aufbau des Codes
 
@@ -652,6 +653,19 @@ gefilterte Objekt, sonst das zuletzt gewählte. **Löschen** steht als Knopf in 
 Fenster. Abgeleitete Zeilen (Miete, Hausgeld, Zins …) lassen sich nicht löschen, nur
 korrigieren oder als ausgefallen markieren – sie entstehen aus Vertrag, Kosten und Darlehen.
 Um nur die freien Buchungen zu sehen, im Filter *Nur manuell* wählen.
+
+**Fahrten zu Besichtigungen.** Für Fahrten zu Wohnungen, die du nicht gekauft hast, gibt es
+bei Fahrten das Objekt **„Sonstige Fahrten (Besichtigungen)“** mit einem Feld für das
+besichtigte Objekt (Adresse). Sie gehören zu keinem Objekt, mindern aber im Jahr der Fahrt
+Cashflow und Einkünfte des Portfolios und stehen in der Anlage-V-Aufstellung des Portfolios
+als eigene Zeile, im Steuerjahr mit eigener Herleitung. Steuerlich sind das vorab entstandene
+bzw. vergebliche Werbungskosten – abziehbar, wenn die Absicht, eine Immobilie zum Vermieten zu
+erwerben, ernsthaft und belegbar ist. Je Objekt (Kennzahlen, Kapitalbindung, Forecast) zählen
+sie nicht.
+
+Freie Buchungen und Fahrten brauchen eine eindeutige Kennung; fehlt sie oder kommt sie doppelt
+vor, vergibt die App beim Laden eine neue. Unten in der Seitenleiste steht der **Programmstand**
+– so lässt sich prüfen, ob nach einer Korrektur die neue Fassung geladen ist.
 
 **Erhaltungsaufwand** ist eine eigene Kategorie mit zwei steuerlichen Besonderheiten:
 

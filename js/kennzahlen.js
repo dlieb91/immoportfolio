@@ -24,7 +24,7 @@ import {
   mieteVereinbartObjekt,
 } from './store.js';
 import { restschuldZu, ersatzGuthabenZu, ersatzEingezahltBis } from './finanzmathematik.js';
-import { jahresSummen } from './zahlungen.js';
+import { jahresSummen, sonstigeFahrtenSumme } from './zahlungen.js';
 import { kostenJahr } from './betriebskosten.js';
 
 /* ---------- Anzeigemodus: vor / nach Steuern ---------- */
@@ -814,8 +814,13 @@ export function portfolioKennzahlen(stichtag = heuteISO()) {
   const kapitaldienst12 = summe('kapitaldienst12');
   const cashflowRunrate = summe('cashflowRunrate');
   const cashflowRunrateNachSteuer = summe('cashflowRunrateNachSteuer');
-  const cashflowVorSteuer = summe('cashflowVorSteuer');
-  const cashflowNachSteuer = summe('cashflowNachSteuer');
+  /* Fahrten ohne Objekt (Besichtigungen nicht gekaufter Wohnungen) gehören
+     zu keinem Objekt, mindern aber Cashflow und Einkünfte des Portfolios im
+     Jahr der Fahrt. Steuer mit dem allgemeinen Satz. */
+  const ohneObjekt = sonstigeFahrtenSumme(Number(stichtag.slice(0, 4)));
+  const steuerOhneObjekt = -ohneObjekt * effektiverSteuersatz(null) / 100;
+  const cashflowVorSteuer = summe('cashflowVorSteuer') - ohneObjekt;
+  const cashflowNachSteuer = summe('cashflowNachSteuer') - ohneObjekt - steuerOhneObjekt;
   const einheiten = summe('einheiten');
   const vermietet = summe('vermietet');
 
@@ -847,17 +852,18 @@ export function portfolioKennzahlen(stichtag = heuteISO()) {
     sondertilgung: summe('sondertilgung'),
     kapitaldienst,
     afaJahr: summe('afaJahr'),
-    steuer: summe('steuer'),
-    einkuenfte: summe('einkuenfte'),
+    steuer: summe('steuer') + steuerOhneObjekt,
+    einkuenfte: summe('einkuenfte') - ohneObjekt,
+    fahrtenOhneObjekt: ohneObjekt,
     umlagen: summe('umlagen'),
     mietrueckstand: summe('mietrueckstand'),
     rueckstandSeit: objekte.map((k) => k.rueckstandSeit).filter(Boolean).sort()[0] || null,
     betriebskostenUmlagefaehig: summe('betriebskostenUmlagefaehig'),
     nkSaldo: summe('nkSaldo'),
     erhaltung: summe('erhaltung'),
-    fahrtkosten: summe('fahrtkosten'),
+    fahrtkosten: summe('fahrtkosten') + ohneObjekt,
     sonstigeWk: summe('sonstigeWk'),
-    werbungskostenFrei: summe('werbungskostenFrei'),
+    werbungskostenFrei: summe('werbungskostenFrei') + ohneObjekt,
     cashflowVorSteuer,
     cashflowNachSteuer,
     einheiten, vermietet, leerstand: einheiten - vermietet,

@@ -94,7 +94,9 @@ export function liquiditaetsvorschau(abPeriode, monate = 12, objektIds = null) {
       buchen(b.kategorie, (b.betrag || 0) * artInfo(b.kategorie).vorzeichen);
     }
     for (const f of state.daten.fahrten || []) {
-      if (!ids.has(f.objektId) || !f.datum || f.datum.slice(0, 7) !== periode) continue;
+      // Fahrten ohne Objekt zählen nur in der Gesamtsicht
+      const sonstig = f.objektId === 'sonstige' && !(objektIds && objektIds.length);
+      if ((!ids.has(f.objektId) && !sonstig) || !f.datum || f.datum.slice(0, 7) !== periode) continue;
       buchen('fahrtkosten', -fahrtBetrag(f, state.daten.einstellungen));
     }
 

@@ -5,7 +5,10 @@
 */
 
 import { el, leeren, eur, num, toast, bestaetigen, csvZeile, istHandy, modal, datum } from '../util.js';
-import { state, aendern, protokollieren, einheitenVon, einheitName, neueBuchung, neueFahrt } from '../store.js';
+import {
+  state, aendern, protokollieren, einheitenVon, einheitName, neueBuchung, neueFahrt,
+  SONSTIGE_FAHRTEN, SONSTIGE_FAHRTEN_TEXT,
+} from '../store.js';
 import {
   GRUPPEN, KATEGORIEN, artInfo, buchungsliste, fahrtBetrag,
 } from '../buchhaltung.js';
@@ -129,6 +132,7 @@ function filterKarte(neu, treffer) {
   }, [
     el('option', { value: '', selected: !filter.objektId }, ['Alle Objekte']),
     ...state.daten.objekte.map((o) => el('option', { value: o.id, selected: filter.objektId === o.id }, [o.bezeichnung || 'Ohne Bezeichnung'])),
+    el('option', { value: SONSTIGE_FAHRTEN, selected: filter.objektId === SONSTIGE_FAHRTEN }, [SONSTIGE_FAHRTEN_TEXT]),
   ]);
 
   const einheitSel = el('select', {
@@ -212,17 +216,19 @@ function filterKarte(neu, treffer) {
 /* Zuletzt gewähltes Objekt für neue Buchungen – eine Sichtfrage, deshalb im
    localStorage und nicht im Portfolio. */
 const OBJEKT_MERKER = 'immo-buchung-objekt';
-function gemerktesObjekt() {
+function gemerktesObjekt(fahrt = false) {
   const id = localStorage.getItem(OBJEKT_MERKER);
+  if (fahrt && id === SONSTIGE_FAHRTEN) return id;
   return state.daten.objekte.some((o) => o.id === id) ? id : null;
 }
 
 /**
  * Objektwahl für eine freie Buchung oder Fahrt. Wechselt das Objekt, gehört
  * eine zugeordnete Wohnung (Nebenkostenabrechnung) nicht mehr dazu und wird
- * geleert.
+ * geleert. Fahrten können zusätzlich „Sonstige Fahrten“ wählen – für
+ * Besichtigungen von Wohnungen, die nicht gekauft wurden.
  */
-function objektAuswahl(eintrag, nach) {
+function objektAuswahl(eintrag, nach, fahrt = false) {
   return el('select', {
     'aria-label': 'Objekt',
     onchange: (e) => {
@@ -235,12 +241,18 @@ function objektAuswahl(eintrag, nach) {
       localStorage.setItem(OBJEKT_MERKER, id);
       if (filter.objektId && filter.objektId !== id) {
         const o = state.daten.objekte.find((x) => x.id === id);
-        toast(`Zu „${o?.bezeichnung || 'Objekt'}“ verschoben – der Filter zeigt gerade ein anderes Objekt`, 'info');
+        toast(`Zu „${o?.bezeichnung || SONSTIGE_FAHRTEN_TEXT}“ verschoben – der Filter zeigt gerade etwas anderes`, 'info');
       }
       if (nach) nach();
     },
-  }, state.daten.objekte.map((o) => el('option', { value: o.id, selected: o.id === eintrag.objektId }, [o.bezeichnung || 'Ohne Bezeichnung'])));
+  }, [
+    ...state.daten.objekte.map((o) => el('option', { value: o.id, selected: o.id === eintrag.objektId }, [o.bezeichnung || 'Ohne Bezeichnung'])),
+    fahrt ? el('option', { value: SONSTIGE_FAHRTEN, selected: eintrag.objektId === SONSTIGE_FAHRTEN }, [SONSTIGE_FAHRTEN_TEXT]) : null,
+  ].filter(Boolean));
 }
+
+/** Freitext zur sonstigen Fahrt: welches Objekt besichtigt wurde. */
+const zielFeld = (fahrt, opt) => tabellenText(fahrt, 'ziel', { ...opt, platzhalter: 'Besichtigtes Objekt, Adresse' });
 
 /**
  * Löscht eine freie Buchung oder Fahrt über ihre ID – aus **beiden** Listen.
@@ -248,12 +260,15 @@ function objektAuswahl(eintrag, nach) {
  * ist also ausgeschlossen. So hängt das Löschen nicht davon ab, wie die
  * Zeile eingeordnet wurde. Liefert true, wenn wirklich etwas entfernt wurde.
  */
-function eintragLoeschen(id) {
-  if (!id) return false;
+function eintragLoeschen(eintrag) {
+  if (!eintrag) return false;
+  const id = eintrag.id;
+  // Treffer über die Kennung oder – falls sie fehlt – über den Eintrag selbst
+  const bleibt = (x) => x !== eintrag && !(id && x.id === id);
   const vorher = state.daten.buchungen.length + state.daten.fahrten.length;
   aendern((d) => {
-    d.buchungen = d.buchungen.filter((x) => x.id !== id);
-    d.fahrten = d.fahrten.filter((x) => x.id !== id);
+    d.buchungen = d.buchungen.filter(bleibt);
+    d.fahrten = d.fahrten.filter(bleibt);
   });
   const geloescht = state.daten.buchungen.length + state.daten.fahrten.length < vorher;
   if (geloescht) toast('Gelöscht', 'ok');
@@ -263,8 +278,11 @@ function eintragLoeschen(id) {
 
 /** Legt eine Buchung oder Fahrt an. Am Handy öffnet sich gleich ihr Fenster. */
 function anlegen(art, neu) {
-  // Objekt: das gefilterte, sonst das zuletzt gewählte, sonst das erste
-  const oid = filter.objektId || gemerktesObjekt() || state.daten.objekte[0]?.id;
+  // Objekt: das gefilterte, sonst das zuletzt gewählte, sonst das erste.
+  // „Sonstige Fahrten“ gibt es nur für Fahrten.
+  const istFahrt = art === 'fahrt';
+  const gefiltert = filter.objektId === SONSTIGE_FAHRTEN && !istFahrt ? '' : filter.objektId;
+  const oid = gefiltert || gemerktesObjekt(istFahrt) || state.daten.objekte[0]?.id;
   if (!oid) return;
   const eintrag = art === 'fahrt' ? neueFahrt(oid) : neueBuchung(oid);
   aendern((d) => { (art === 'fahrt' ? d.fahrten : d.buchungen).push(eintrag); });
@@ -406,13 +424,26 @@ async function zeileBearbeiten(z, neu) {
   if (z.herkunft === 'manuell') {
     const q = z.quelle;
     const opt = { nach: () => {}, umbauen: () => {} };
-    if (state.daten.objekte.length > 1) inhalt.append(feldMit('Objekt', objektAuswahl(q)));
+    const zielHuelle = el('div');
+    const zielNeu = () => {
+      leeren(zielHuelle);
+      if (q.objektId === SONSTIGE_FAHRTEN) {
+        zielHuelle.append(feldMit('Besichtigtes Objekt', zielFeld(q, opt),
+          'Fahrt zu einer Wohnung, die du nicht gekauft hast – Werbungskosten im Jahr der Fahrt'));
+      }
+    };
+    if (IST_FAHRT(z) || state.daten.objekte.length > 1) {
+      inhalt.append(feldMit('Objekt', objektAuswahl(q, zielNeu, IST_FAHRT(z))));
+    }
     if (IST_FAHRT(z)) {
+      zielNeu();
+      inhalt.append(zielHuelle);
       inhalt.append(
         feldMit('Datum', tabellenDatum(q, 'datum', opt)),
         feldMit('Anlass', tabellenText(q, 'anlass', { ...opt, platzhalter: 'Anlass der Fahrt' })),
         feldMit('Kilometer', tabellenZahl(q, 'km', { ...opt, nachkomma: 0 }),
           'der Betrag ergibt sich aus der Pauschale unter Einstellungen'),
+        feldMit('Notiz', tabellenText(q, 'notiz', { ...opt, platzhalter: 'Notiz' })),
       );
     } else {
       inhalt.append(
@@ -477,7 +508,7 @@ async function zeileBearbeiten(z, neu) {
   if (wahl === 'zuruecksetzen') korrekturEntfernen(z);
   if (wahl === 'loeschen') {
     const ok = await bestaetigen('Buchung löschen?', `„${zeilenTitel(z)}“ wird endgültig entfernt.`, { okText: 'Löschen', gefahr: true });
-    if (ok) eintragLoeschen(z.quelle?.id);
+    if (ok) eintragLoeschen(z.quelle);
   }
   neu();
 }
@@ -693,11 +724,19 @@ function manuelleZeile(z, neu) {
     if (buchung.ausRuecklage) markierungen.push(el('span.badge', { text: 'aus Rücklage', title: 'kein Abfluss, steuerlich abziehbar', style: 'margin-left:6px' }));
   }
 
-  return el('tr.zeile-korrigiert', {}, [
+  /* Ohne farbige Markierung: Die gilt in der Tabelle für korrigierte
+     abgeleitete Zeilen, bei freien Buchungen verwirrte sie nur. */
+  const objektZelle = IST_FAHRT(z) || state.daten.objekte.length > 1
+    ? el('td', { style: 'min-width:200px' }, [
+        objektAuswahl(buchung, neu, IST_FAHRT(z)),
+        IST_FAHRT(z) && buchung.objektId === SONSTIGE_FAHRTEN
+          ? el('div', { style: 'margin-top:6px' }, [zielFeld(buchung, opt)]) : null,
+      ])
+    : el('td', { text: z.objektName });
+
+  return el('tr.zeile-manuell', {}, [
     el('td', { style: 'width:150px' }, [tabellenDatum(buchung, 'datum', opt)]),
-    state.daten.objekte.length > 1
-      ? el('td', { style: 'min-width:150px' }, [objektAuswahl(buchung, neu)])
-      : el('td', { text: z.objektName }),
+    objektZelle,
     el('td', {}, [kategorieZelle, ...markierungen]),
     el('td', {}, [zuordnungZelle]),
     betragZelle,
@@ -710,7 +749,7 @@ function manuelleZeile(z, neu) {
           const ok = await bestaetigen(IST_FAHRT(z) ? 'Fahrt löschen?' : 'Buchung löschen?',
             `„${zeilenTitel(z)}“ vom ${datum(buchung.datum)} wird endgültig entfernt.`, { okText: 'Löschen', gefahr: true });
           if (!ok) return;
-          eintragLoeschen(buchung.id);
+          eintragLoeschen(buchung);
           neu();
         },
       }, ['Löschen']),

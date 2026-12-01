@@ -23,11 +23,12 @@ import { heuteISO, datumPlus } from './util.js';
 import {
   state, objekt as objektMit, einheitMit, einheitName, objektVonEinheit,
   flaecheVon, einheitenVon, mieteEinheit, buchungenVon, fahrtenVon,
-  besitzMonate, aktiveVertraege, mieteVon, mieteMoeglichIm,
+  besitzMonate, aktiveVertraege, mieteVon, mieteMoeglichIm, SONSTIGE_FAHRTEN, SONSTIGE_FAHRTEN_TEXT,
 } from './store.js';
 import { kostenJahr } from './betriebskosten.js';
 import {
   KATEGORIEN, GRUPPEN, artInfo, zahlungsliste, jahresSummen, fahrtBetrag, monatszahlungen,
+  sonstigeFahrten, sonstigeFahrtenSumme,
 } from './zahlungen.js';
 import {
   afaWerte, afaImJahr, anschaffungsnahePruefung, gebaeudeAnschaffung, erhaltungSteuerlich,
@@ -38,6 +39,9 @@ import {
 /* Anlage-V-Zeilen für die beiden neuen Positionen */
 const LABEL_INVENTAR = 'Werbungskosten: AfA bewegliche Wirtschaftsgüter';
 const LABEL_GELDBESCHAFFUNG = 'Werbungskosten: Geldbeschaffungskosten';
+export const LABEL_FAHRTEN_OHNE_OBJEKT = 'Werbungskosten: Fahrten zu Besichtigungen (ohne Objekt)';
+
+export { sonstigeFahrten, sonstigeFahrtenSumme };
 
 // Die 15-%-Pruefung liegt in kennzahlen.js, weil afaWerte() sie braucht –
 // hier nur weitergereicht, damit die Ansichten einen Ort haben.
@@ -92,11 +96,13 @@ export function buchungsliste(filter = {}) {
       const jahr = Number((fa.datum || '').slice(0, 4));
       if (!alleJahre && (jahr < vonJahr || jahr > bisJahr)) continue;
       const o = objektMit(fa.objektId);
+      const sonstig = fa.objektId === SONSTIGE_FAHRTEN;
       const betrag = fahrtBetrag(fa, state.daten.einstellungen);
       raus.push({
         id: fa.id, datum: fa.datum, periode: (fa.datum || '').slice(0, 7),
         jahr, monat: Number((fa.datum || '').slice(5, 7)), art: 'fahrtkosten', geplant: false,
-        objektId: fa.objektId, objektName: o?.bezeichnung || 'Ohne Bezeichnung',
+        objektId: fa.objektId,
+        objektName: sonstig ? (fa.ziel ? `Besichtigung: ${fa.ziel}` : SONSTIGE_FAHRTEN_TEXT) : (o?.bezeichnung || 'Ohne Bezeichnung'),
         bezugId: null, bezugText: fa.anlass || `${fa.km || 0} km`,
         standard: betrag, betrag,
         korrigiert: false, entfaellt: false, notiz: fa.notiz || '',
@@ -653,6 +659,13 @@ export function anlageVPortfolio(jahr) {
   };
   const einnahmen = zusammenfassen('einnahmen');
   const werbungskosten = zusammenfassen('werbungskosten');
+  /* Fahrten zu Besichtigungen nicht gekaufter Objekte: keinem Objekt
+     zugeordnet, deshalb nur hier in der Portfolio-Summe. */
+  const ohneObjekt = sonstigeFahrtenSumme(jahr);
+  if (ohneObjekt) {
+    werbungskosten.push({ label: LABEL_FAHRTEN_OHNE_OBJEKT, betrag: -ohneObjekt });
+    werbungskosten.sort((x, y) => x.label.localeCompare(y.label));
+  }
   const summeEinnahmen = einnahmen.reduce((s, x) => s + x.betrag, 0);
   const summeWerbungskosten = werbungskosten.reduce((s, x) => s + x.betrag, 0);
   return {

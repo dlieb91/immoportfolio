@@ -390,6 +390,18 @@ export function migrieren(daten) {
   ]) {
     if (!Array.isArray(zusammen[key])) zusammen[key] = [];
   }
+  /* Freie Buchungen und Fahrten brauchen eine eindeutige Kennung – über sie
+     werden sie bearbeitet und gelöscht. Fehlt sie oder kommt sie doppelt
+     vor, bekommt der Eintrag eine neue. Vorhandene, eindeutige Kennungen
+     bleiben unberührt. */
+  for (const [key, praefix] of [['buchungen', 'buch'], ['fahrten', 'fahrt']]) {
+    zusammen[key] = zusammen[key].filter((x) => x && typeof x === 'object');
+    const gesehen = new Set();
+    for (const x of zusammen[key]) {
+      if (!x.id || gesehen.has(x.id)) x.id = uid(praefix);
+      gesehen.add(x.id);
+    }
+  }
   zusammen.schemaVersion = SCHEMA_VERSION;
   return zusammen;
 }
@@ -777,6 +789,13 @@ export function ersterMietmonat(o) {
   if (t <= 15) return o.kaufdatum.slice(0, 7);
   return m === 12 ? `${j + 1}-01` : `${j}-${String(m + 1).padStart(2, '0')}`;
 }
+
+/**
+ * Fahrten ohne eigenes Objekt – etwa zu Besichtigungen von Wohnungen, die
+ * nicht gekauft wurden. Statt einer Objekt-ID tragen sie diese Kennung.
+ */
+export const SONSTIGE_FAHRTEN = 'sonstige';
+export const SONSTIGE_FAHRTEN_TEXT = 'Sonstige Fahrten (Besichtigungen)';
 
 /* ---------- Tilgungsplaene mit Zwischenspeicher ---------- */
 
