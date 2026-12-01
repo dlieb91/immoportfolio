@@ -82,7 +82,7 @@ export function buchungsliste(filter = {}) {
         bezugId: b.einheitId || null, bezugText: b.bezeichnung || (e ? einheitName(e) : ''),
         standard: b.betrag || 0, betrag: b.betrag || 0,
         korrigiert: false, entfaellt: false, notiz: b.notiz || '',
-        herkunft: 'manuell', quelle: b,
+        herkunft: 'manuell', quelle: b, quelleTyp: 'buchung',
       });
     }
 
@@ -100,7 +100,7 @@ export function buchungsliste(filter = {}) {
         bezugId: null, bezugText: fa.anlass || `${fa.km || 0} km`,
         standard: betrag, betrag,
         korrigiert: false, entfaellt: false, notiz: fa.notiz || '',
-        herkunft: 'manuell', quelle: fa,
+        herkunft: 'manuell', quelle: fa, quelleTyp: 'fahrt',
       });
     }
   }

@@ -643,7 +643,12 @@ function abgeleiteteZeile(z, neu) {
   ]);
 }
 
-const IST_FAHRT = (z) => z.art === 'fahrtkosten';
+/* Fahrt aus dem Fahrtenbuch – erkannt an der Herkunft, nicht an der Art:
+   Eine freie Buchung darf ebenfalls die Kategorie „Fahrtkosten“ tragen
+   (etwa ein Bahnticket). Früher galt sie dann als Fahrt, zeigte ein
+   Kilometerfeld und wurde beim Löschen in der falschen Liste gesucht –
+   sie blieb stehen. */
+const IST_FAHRT = (z) => z.quelleTyp === 'fahrt';
 
 function manuelleZeile(z, neu) {
   const a = artInfo(z.art);
