@@ -543,7 +543,7 @@ export function objektKennzahlen(o, stichtag = heuteISO()) {
     if (kommende[0]) rateMonat += kommende[0].rate;
   }
   // Kalenderjahr aus der Zahlungsebene, laufende zwölf Monate aus dem Plan
-  const zins = ist.zins;
+  const zins = ist.zinsGesamt;            // inkl. Bereitstellungszinsen
   const tilgung = ist.tilgung;
   const sondertilgung = ist.sondertilgung;
   const tilgungsersatz = ist.tilgungsersatz;
@@ -764,7 +764,7 @@ export function kapitalbindung(o, stichtag = heuteISO()) {
     // Werbungskosten mindern beides.
     const cfVor = ist.miete - ist.bewirtschaftung - ist.werbungskostenFrei - ist.kapitaldienst;
     const einkuenfte = ist.miete + ist.umlagen - ist.bewirtschaftungSteuerlich
-      - ist.betriebskostenUmlagefaehig - ist.zins
+      - ist.betriebskostenUmlagefaehig - ist.zinsGesamt
       // wie oben: steuerlicher Erhaltungsaufwand, nicht der gezahlte
       - (erhaltungSteuerlich(o.id, j) + ist.fahrtkosten + ist.sonstigeWkGesamt)
       - (besitzMonateBis(o, j, grenze) ? sofortAbziehbar(o, j, grenze) : 0)

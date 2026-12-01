@@ -73,6 +73,9 @@ export const KATEGORIEN = [
   { key: 'sonstigeWk', text: 'Sonstige Werbungskosten', gruppe: 'Sonstige Werbungskosten', vorzeichen: -1, steuerlich: true, anlageV: 'Werbungskosten: Sonstiges' },
   // Finanzierung – wie bisher, weiterhin nicht steuerlich abzugsfähig (die Tilgung) bzw. schon (Zinsen)
   { key: 'zins', text: 'Zinsen', gruppe: 'Finanzierung', vorzeichen: -1, abgeleitet: true, steuerlich: true, anlageV: 'Werbungskosten: Schuldzinsen' },
+  /* Bereitstellungszinsen: Finanzierungskosten wie Schuldzinsen, im Jahr der
+     Zahlung abziehbar – in der Anlage V bei den Schuldzinsen. */
+  { key: 'bereitstellungszins', text: 'Bereitstellungszinsen', gruppe: 'Finanzierung', vorzeichen: -1, abgeleitet: true, steuerlich: true, anlageV: 'Werbungskosten: Schuldzinsen' },
   { key: 'tilgung', text: 'Tilgung', gruppe: 'Finanzierung', vorzeichen: -1, abgeleitet: true, steuerlich: false },
   { key: 'sondertilgung', text: 'Sondertilgung', gruppe: 'Finanzierung', vorzeichen: -1, abgeleitet: true, steuerlich: false },
   { key: 'tilgungsersatz', text: 'Tilgungsersatzleistung', gruppe: 'Finanzierung', vorzeichen: -1, abgeleitet: true, steuerlich: false },
@@ -216,9 +219,11 @@ export function monatszahlungen(o, jahr, monat) {
   /* Finanzierung aus dem Tilgungsplan */
   for (const fin of finanzierungenVon(o.id)) {
     const plan = darlehenPlan(fin);
+    const name = fin.bank || 'Darlehen';
+    const bereit = plan.bereitstellung?.get(p);
+    if (bereit) zeile('bereitstellungszins', fin.id, name, bereit);
     const m = plan.monate.find((x) => x.datum.slice(0, 7) === p);
     if (!m) continue;
-    const name = fin.bank || 'Darlehen';
     if (m.zins) zeile('zins', fin.id, name, m.zins);
     if (m.tilgung) zeile('tilgung', fin.id, name, m.tilgung);
     if (m.sondertilgung) zeile('sondertilgung', fin.id, name, m.sondertilgung);
@@ -431,7 +436,10 @@ function jahresSummenRechnen(objektId, jahr, bisMonat) {
      nicht die Einkünfte (BFH IX R 19/24). Zwei Groessen, weil hier genau
      zwei verschiedene Fragen beantwortet werden. */
   summe.bewirtschaftungSteuerlich = summe.bewirtschaftung - summe.instandhaltung;
-  summe.kapitaldienst = summe.zins + summe.tilgung + summe.sondertilgung + summe.tilgungsersatz;
+  summe.kapitaldienst = summe.zins + summe.bereitstellungszins + summe.tilgung + summe.sondertilgung + summe.tilgungsersatz;
+  /* Zinsen samt Bereitstellungszinsen – so stehen sie in Einkünften und
+     Kennzahlen. `zins` allein bleibt der Wert aus dem Tilgungsplan. */
+  summe.zinsGesamt = summe.zins + summe.bereitstellungszins;
   // Frei erfasste Werbungskosten ausserhalb der laufenden Bewirtschaftung –
   // mindern Cashflow wie Einkuenfte gleichermassen.
   summe.werbungskostenFrei = summe.erhaltung + summe.fahrtkosten + summe.sonstigeWkGesamt;

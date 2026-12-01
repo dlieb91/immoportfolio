@@ -196,6 +196,7 @@ export function prognose(params, stichtag = heuteISO(), objektIds = null) {
       for (const fin of finanzierungenVon(o.id)) {
         const plan = plaene.get(fin.id);
         if (!plan) continue;
+        zins += plan.bereitstellungJahre?.get(jahr) || 0;   // Bereitstellungszinsen
         const j = plan.jahre.find((x) => x.jahr === jahr);
         if (j) {
           zins += j.zins; tilgung += j.tilgung; sondertilgung += j.sondertilgung;

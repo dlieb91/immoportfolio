@@ -4,6 +4,7 @@ import { el, leeren, eur, num, datum, uid, heuteISO, toast, bestaetigen } from '
 import { state, aendern, objekt as objektMit, verkehrswert } from '../store.js';
 import {
   sondertilgungPruefen, MINDEST_TILGUNG, ersatzGuthabenZu, ersatzEingezahltBis, anschlussVarianten,
+  bereitstellungszinsen, nochNichtAusgezahlt,
 } from '../finanzmathematik.js';
 import {
   textFeld, zahlFeld, datumFeld, auswahlFeld, schalterFeld, textBereich,
@@ -197,13 +198,38 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
     ));
   };
 
+  /* Bereitstellungszinsen: noch nicht ausgezahlter Betrag und was bis zur
+     Auszahlung anfällt – nachgezogen, ohne die Karte neu zu bauen. */
+  const offenWert = el('div.readonly');
+  const offenHint = el('div.hint');
+  const bereitWert = el('div.readonly');
+  const bereitHint = el('div.hint');
+  const bereitNeu = () => {
+    const heute = heuteISO();
+    const offen = nochNichtAusgezahlt(fin, heute);
+    offenWert.textContent = eur(offen);
+    offenHint.textContent = !fin.auszahlung ? 'ohne Auszahlungsdatum'
+      : offen ? `bis zur Auszahlung am ${datum(fin.auszahlung)}` : `ausgezahlt am ${datum(fin.auszahlung)}`;
+    const plan = bereitstellungszinsen(fin);
+    const summe = [...plan.values()].reduce((x, y) => x + y, 0);
+    const bisHeute = [...plan.entries()].filter(([per]) => per <= heute.slice(0, 7)).reduce((x, [, y]) => x + y, 0);
+    bereitWert.textContent = eur(summe);
+    bereitHint.textContent = !fin.bereitstellungAb || !fin.bereitstellungszinsMonat
+      ? 'Datum und Satz eintragen'
+      : fin.bereitstellungAb >= (fin.auszahlung || '')
+        ? 'keine – die Auszahlung liegt vor dem Beginn'
+        : `${eur((fin.betrag || 0) * fin.bereitstellungszinsMonat / 100)} je vollem Monat · bisher ${eur(bisHeute)}`
+          + ' · in Buchhaltung, Steuer und Forecast enthalten';
+  };
+  bereitNeu();
+
   // Abgeleitete Anzeige, die sich ohne Neuaufbau der Karte aktualisiert
   const einzahlungWert = el('div.readonly');
   const einzahlungNeu = () => {
     einzahlungWert.textContent = eur((fin.betrag || 0) * (fin.tilgungsersatzProzent || 0) / 100 / 12);
   };
   einzahlungNeu();
-  const wertGeaendert = () => { einzahlungNeu(); neuRechnen(); };
+  const wertGeaendert = () => { einzahlungNeu(); bereitNeu(); neuRechnen(); };
 
   const felder = [
     auswahlFeld('Objekt', fin, 'objektId', objekte, { nach: neuRechnen }),
@@ -211,7 +237,7 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
     textFeld('Darlehensnummer', fin, 'darlehensnummer', { nach: neuRechnen }),
     auswahlFeld('Darlehensart', fin, 'art', DARLEHENSARTEN, { nach: neuAufbauen }),
     zahlFeld('Darlehensbetrag', fin, 'betrag', { suffix: '€', nach: wertGeaendert }),
-    datumFeld('Auszahlung', fin, 'auszahlung', { hint: 'erste Rate im Folgemonat', nach: neuRechnen }),
+    datumFeld('Auszahlung', fin, 'auszahlung', { hint: 'erste Rate im Folgemonat', nach: () => { bereitNeu(); neuRechnen(); } }),
     zahlFeld('Sollzins p. a.', fin, 'sollzins', { suffix: '%', nach: neuRechnen }),
     zahlFeld('Anfängliche Tilgung', fin, 'tilgungAnfang', {
       suffix: '%', nach: neuRechnen,
@@ -229,6 +255,19 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
       hint: `leer = Portfolio-Vorgabe (${num(e.anschlusszins, 2)} %)`,
     }),
   ];
+
+  const bereitFelder = felderGitter([
+    datumFeld('Bereitstellungszinsen ab', fin, 'bereitstellungAb', {
+      nach: () => { bereitNeu(); neuRechnen(); },
+      hint: 'laut Darlehensvertrag, meist einige Monate nach Zusage',
+    }),
+    zahlFeld('Bereitstellungszins', fin, 'bereitstellungszinsMonat', {
+      suffix: '% p. M.', nachkomma: 3, nach: () => { bereitNeu(); neuRechnen(); },
+      hint: 'pro Monat auf den nicht ausgezahlten Betrag, üblich 0,25 % (= 3 % p. a.)',
+    }),
+    el('div.field', {}, [el('label', { text: 'Noch nicht ausgezahlt' }), offenWert, offenHint]),
+    el('div.field', {}, [el('label', { text: 'Bereitstellungszinsen bis zur Auszahlung' }), bereitWert, bereitHint]),
+  ]);
 
   felder.push(zahlFeld('Sondertilgungsrecht', fin, 'sondertilgungMaxProzent', {
     suffix: '%', nachkomma: 1, hint: 'pro Jahr, vom Darlehensbetrag', nach: neuRechnen,
@@ -284,6 +323,10 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
     anschlussHinweis,
     felderGitter(felder),
     tilgungHinweis,
+    el('div', { style: 'margin-top:6px;padding-top:14px;border-top:1px solid var(--border)' }, [
+      el('div', { style: 'font-weight:600;font-size:14px;margin-bottom:8px', text: 'Bereitstellungszinsen' }),
+      bereitFelder,
+    ]),
     el('div', { style: 'margin-top:6px;padding-top:14px;border-top:1px solid var(--border)' }, [
       ersatzSchalter,
     ]),

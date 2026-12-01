@@ -624,6 +624,10 @@ export function neueFinanzierung(objektId) {
     tilgungsersatzZins: null,      // % p.a. Verzinsung des Guthabens
     sondertilgungMaxProzent: 5,
     sondertilgungen: [],           // {datum, betrag}
+    /* Bereitstellungszinsen: ab diesem Datum auf den noch nicht ausgezahlten
+       Betrag, bis zur Auszahlung. Satz in % pro Monat, wie im Vertrag. */
+    bereitstellungAb: null,
+    bereitstellungszinsMonat: null,
     notizen: '',
   };
 }

@@ -408,6 +408,18 @@ function warnungen() {
     });
   }
 
+  /* Laufende Bereitstellungszinsen: Darlehen, die noch nicht ausgezahlt sind,
+     obwohl die bereitstellungsfreie Zeit vorbei ist. */
+  const bereit = d.finanzierungen.filter((f) => f.bereitstellungAb && f.bereitstellungszinsMonat && f.betrag
+    && f.auszahlung && f.bereitstellungAb <= heute && heute < f.auszahlung);
+  if (bereit.length) {
+    punkte.push({
+      art: 'warn', ziel: `#/finanzierung?id=${bereit[0].id}`,
+      text: `Bereitstellungszinsen laufen: ${bereit.length === 1 ? 'ein Darlehen' : bereit.length + ' Darlehen'} noch nicht ausgezahlt`,
+      detail: bereit.slice(0, 3).map((f) => `${f.bank || 'Darlehen'}: ${eur(f.betrag * f.bereitstellungszinsMonat / 100, 0)} / Monat bis ${datum(f.auszahlung)}`).join(' · '),
+    });
+  }
+
   /* Mietbeginn vor dem Übergang von Nutzen und Lasten: Die Miete zählt
      erst ab dem Übergang – ein Hinweis, falls das Datum vertippt ist. */
   const vorUebergang = vertraegeVorUebergang();

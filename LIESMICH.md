@@ -307,6 +307,7 @@ werden bewusst nicht verglichen; die laufen auf zwei Geräten ohnehin auseinande
 | 37 | Miete erst nach dem Übergang von Nutzen und Lasten, Warnung bei Mietbeginn davor | fertig |
 | 38 | Buchhaltung: Objekt je Buchung wählbar, deutlicher Löschen-Knopf | fertig |
 | 39 | Fahrten ohne Objekt (Besichtigungen), Löschen robust, Kennungen repariert | fertig |
+| 40 | Bereitstellungszinsen je Darlehen | fertig |
 
 ## Aufbau des Codes
 
@@ -398,6 +399,16 @@ diesem Monat wird getilgt". Bei endfälligen Darlehen und bei Tilgungsersatz ble
 Wirkung, weil dort ohnehin nicht getilgt wird. Die Restschuld bleibt während der
 tilgungsfreien Zeit unverändert, die Laufzeit verlängert sich entsprechend, und in Summe
 fallen mehr Zinsen an – die Darlehensansicht beziffert beides.
+
+**Bereitstellungszinsen.** Je Darlehen lassen sich das Datum, ab dem sie anfallen, und der Satz
+in **% pro Monat** eintragen (so steht er meist im Vertrag, üblich 0,25 % = 3 % p. a.).
+Berechnet werden sie auf den **noch nicht ausgezahlten Betrag**: Die App kennt eine Auszahlung
+je Darlehen, bis zum Auszahlungstag steht also der volle Betrag aus. Ab dem Datum bis zum Tag
+vor der Auszahlung fällt der Satz je Monat an, angebrochene Monate tagesgenau anteilig. Sie
+erscheinen als eigene Zeile in der Buchhaltung (korrigierbar, falls die Bank anders abrechnet),
+zählen im Kapitaldienst, in Liquidität und Forecast und stehen steuerlich bei den
+**Schuldzinsen** im Jahr der Zahlung. Solange sie laufen, warnt das Dashboard. Teilauszahlungen
+(etwa bei Neubau) bildet die App nicht ab.
 
 **Tilgungsrechnung:** Die erste Rate fällt im Monat nach der Auszahlung an, Zinsen werden
 monatlich auf die Restschuld berechnet (nachschüssige Annuität). Nach Ablauf der Zinsbindung

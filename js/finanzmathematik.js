@@ -37,6 +37,49 @@ export function annuitaet(betrag, sollzins, tilgung) {
 }
 
 /**
+ * Noch nicht ausgezahlter Betrag zu einem Stichtag. Die App kennt eine
+ * Auszahlung je Darlehen: bis zum Auszahlungstag steht der volle Betrag
+ * aus, danach nichts mehr.
+ */
+export function nochNichtAusgezahlt(fin, stichtag) {
+  if (!fin?.betrag || !fin.auszahlung) return 0;
+  return stichtag < fin.auszahlung ? fin.betrag : 0;
+}
+
+/**
+ * Bereitstellungszinsen je Monat ('JJJJ-MM' → Betrag).
+ *
+ * Ab `bereitstellungAb` bis zum Tag vor der Auszahlung auf den noch nicht
+ * ausgezahlten Betrag, mit dem Satz in % **pro Monat** (üblich 0,25 %).
+ * Ein angebrochener Monat zählt tagesgenau anteilig. Fällig im jeweiligen
+ * Monat – die Bank belastet sie meist monatlich oder mit der Auszahlung.
+ * Steuerlich Finanzierungskosten wie Schuldzinsen, im Jahr der Zahlung.
+ */
+export function bereitstellungszinsen(fin) {
+  const raus = new Map();
+  const satz = fin?.bereitstellungszinsMonat;
+  const ab = fin?.bereitstellungAb;
+  const bis = fin?.auszahlung;
+  if (!satz || !ab || !bis || !fin.betrag || ab >= bis) return raus;
+  const tag = (iso) => { const [j, m, t] = iso.split('-').map(Number); return Date.UTC(j, m - 1, t); };
+  const TAG = 86400000;
+  let von = tag(ab);
+  const ende = tag(bis);                       // Auszahlungstag selbst kostet nichts mehr
+  while (von < ende) {
+    const d = new Date(von);
+    const j = d.getUTCFullYear(), m = d.getUTCMonth();
+    const monatsende = Date.UTC(j, m + 1, 1);
+    const tageImMonat = (monatsende - Date.UTC(j, m, 1)) / TAG;
+    const tage = (Math.min(monatsende, ende) - von) / TAG;
+    const betrag = nochNichtAusgezahlt(fin, new Date(von).toISOString().slice(0, 10)) * satz / 100 * tage / tageImMonat;
+    const periode = `${j}-${String(m + 1).padStart(2, '0')}`;
+    raus.set(periode, Math.round(((raus.get(periode) || 0) + betrag) * 100) / 100);
+    von = monatsende;
+  }
+  return raus;
+}
+
+/**
  * Vollständiger Tilgungsplan.
  *
  * @param fin            Finanzierungsobjekt aus dem Store
@@ -46,7 +89,10 @@ export function annuitaet(betrag, sollzins, tilgung) {
 export function tilgungsplan(fin, anschlusszins = null) {
   const betrag = fin?.betrag || 0;
   const start = fin?.auszahlung;
-  const leer = { monate: [], jahre: [], rateStart: 0, zinsenGesamt: 0, laufzeitMonate: 0, volltilgung: null };
+  const leer = {
+    monate: [], jahre: [], rateStart: 0, zinsenGesamt: 0, laufzeitMonate: 0, volltilgung: null,
+    bereitstellung: new Map(), bereitstellungJahre: new Map(),
+  };
   if (!betrag || !start) return leer;
 
   const zinsProzent = fin.sollzins || 0;
@@ -177,7 +223,15 @@ export function tilgungsplan(fin, anschlusszins = null) {
   }
 
   const letzter = monate.at(-1);
+  const bereitstellung = bereitstellungszinsen(fin);
+  const bereitstellungJahre = new Map();
+  for (const [periode, b] of bereitstellung) {
+    const j = Number(periode.slice(0, 4));
+    bereitstellungJahre.set(j, (bereitstellungJahre.get(j) || 0) + b);
+  }
   return {
+    bereitstellung,
+    bereitstellungJahre,
     monate,
     jahre: [...jahreMap.values()],
     rateStart: monate[0]?.rate || 0,
