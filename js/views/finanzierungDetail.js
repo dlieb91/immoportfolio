@@ -1,7 +1,7 @@
 /* Darlehen im Detail: Konditionen, Sondertilgungen, vollständiger Tilgungsplan. */
 
 import { el, leeren, eur, num, datum, uid, heuteISO, toast, bestaetigen } from '../util.js';
-import { state, aendern, objekt as objektMit, verkehrswert } from '../store.js';
+import { state, aendern, protokollieren, objekt as objektMit, verkehrswert } from '../store.js';
 import {
   sondertilgungPruefen, MINDEST_TILGUNG, ersatzGuthabenZu, ersatzEingezahltBis, anschlussVarianten,
   bereitstellungszinsen, nochNichtAusgezahlt,
@@ -256,15 +256,47 @@ function konditionen(fin, neuRechnen, neuAufbauen) {
     }),
   ];
 
+  /* Bereitstellungszins wahlweise pro Monat oder pro Jahr. Gespeichert wird
+     der Monatssatz – so steht er meist im Vertrag; p. a. = 12 × p. M.
+     Was man in das eine Feld schreibt, rechnet das andere nach. */
+  const satzEingabe = () => el('input', { type: 'text', inputmode: 'decimal', style: 'text-align:right;padding-right:58px' });
+  const satzMonat = satzEingabe();
+  const satzJahr = satzEingabe();
+  const satzZeigen = () => {
+    const m = fin.bereitstellungszinsMonat;
+    satzMonat.value = m == null ? '' : num(m, 3);
+    satzJahr.value = m == null ? '' : num(m * 12, 2);
+  };
+  const satzSetzen = (monat) => {
+    const neu = monat == null ? null : Math.round(Math.max(0, monat) * 1e6) / 1e6;
+    const alt = fin.bereitstellungszinsMonat ?? null;
+    if (neu !== alt) {
+      aendern(() => { fin.bereitstellungszinsMonat = neu; });
+      protokollieren(fin.id, 'Bereitstellungszins % p. M.', alt, neu);
+    }
+    satzZeigen();
+    bereitNeu();
+    neuRechnen();
+  };
+  satzMonat.addEventListener('change', (e) => satzSetzen(parseZahl(e.target.value)));
+  satzJahr.addEventListener('change', (e) => {
+    const jahr = parseZahl(e.target.value);
+    satzSetzen(jahr == null ? null : jahr / 12);
+  });
+  satzZeigen();
+  const satzFeld = (label, input, suffix, hint) => el('div.field', {}, [
+    el('label', { text: label }),
+    el('div.input-suffix', {}, [input, el('span', { text: suffix })]),
+    el('div.hint', { text: hint }),
+  ]);
+
   const bereitFelder = felderGitter([
     datumFeld('Bereitstellungszinsen ab', fin, 'bereitstellungAb', {
       nach: () => { bereitNeu(); neuRechnen(); },
       hint: 'laut Darlehensvertrag, meist einige Monate nach Zusage',
     }),
-    zahlFeld('Bereitstellungszins', fin, 'bereitstellungszinsMonat', {
-      suffix: '% p. M.', nachkomma: 3, nach: () => { bereitNeu(); neuRechnen(); },
-      hint: 'pro Monat auf den nicht ausgezahlten Betrag, üblich 0,25 % (= 3 % p. a.)',
-    }),
+    satzFeld('Bereitstellungszins pro Monat', satzMonat, '% p. M.', 'auf den nicht ausgezahlten Betrag · üblich 0,25 %'),
+    satzFeld('Bereitstellungszins pro Jahr', satzJahr, '% p. a.', '= 12 × Monatssatz · eines der beiden Felder genügt'),
     el('div.field', {}, [el('label', { text: 'Noch nicht ausgezahlt' }), offenWert, offenHint]),
     el('div.field', {}, [el('label', { text: 'Bereitstellungszinsen bis zur Auszahlung' }), bereitWert, bereitHint]),
   ]);

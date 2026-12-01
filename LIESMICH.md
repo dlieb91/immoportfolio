@@ -401,7 +401,8 @@ tilgungsfreien Zeit unverändert, die Laufzeit verlängert sich entsprechend, un
 fallen mehr Zinsen an – die Darlehensansicht beziffert beides.
 
 **Bereitstellungszinsen.** Je Darlehen lassen sich das Datum, ab dem sie anfallen, und der Satz
-in **% pro Monat** eintragen (so steht er meist im Vertrag, üblich 0,25 % = 3 % p. a.).
+wahlweise in **% pro Monat** oder **% pro Jahr** eintragen – das andere Feld rechnet sich mit
+(p. a. = 12 × p. M.; üblich 0,25 % pro Monat = 3 % p. a.).
 Berechnet werden sie auf den **noch nicht ausgezahlten Betrag**: Die App kennt eine Auszahlung
 je Darlehen, bis zum Auszahlungstag steht also der volle Betrag aus. Ab dem Datum bis zum Tag
 vor der Auszahlung fällt der Satz je Monat an, angebrochene Monate tagesgenau anteilig. Sie
