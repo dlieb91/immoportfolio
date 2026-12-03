@@ -10,7 +10,7 @@ import { planeSpeichern } from './storage.js';
 import { tilgungsplan } from './finanzmathematik.js';
 import { ausSammelfeldern } from './betriebskosten.js';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 export const STANDARD_EINSTELLUNGEN = {
   // Steuern
@@ -41,9 +41,15 @@ export const STANDARD_EINSTELLUNGEN = {
   /* Erfahrungswerte, maßgeblich sind die Rechnungen. Notar und Grundbuch
      für den Kauf sind Anschaffungskosten; die Grundschuldbestellung richtet
      sich nach der Darlehenssumme und ist sofort abziehbar. */
-  notarkosten: 1.0,           // Notar Kaufvertrag, % vom Kaufpreis
-  grundbuchkosten: 0.5,       // Grundbuch Eigentumsumschreibung, % vom Kaufpreis
-  grundschuldkosten: 0.4,     // Notar und Grundbuch Grundschuld, % der Darlehenssumme
+  // Notar
+  notarkosten: 0.7,           // Beurkundung Kaufvertrag, % vom Kaufpreis
+  notarVollzugKosten: 0.3,    // Vollzug und Betreuung, % vom Kaufpreis
+  notarAuslagenKosten: 0.1,   // Auslagen, Grundbuchauszüge, USt., % vom Kaufpreis
+  grundschuldkosten: 0.25,    // Notar: Bestellung der Grundschuld, % der Darlehenssumme
+  // Grundbuchamt
+  grundbuchVormerkungKosten: 0.1,   // Auflassungsvormerkung, % vom Kaufpreis
+  grundbuchkosten: 0.25,      // Eigentumsumschreibung, % vom Kaufpreis
+  grundbuchGrundschuldKosten: 0.15, // Eintragung der Grundschuld, % der Darlehenssumme
   maklerProvision: 3.57,
   // Fahrtkosten zum Objekt – BFH IX R 18/15: im Regelfall die vollen Kosten,
   // hier vereinfacht ueber die Pauschale. fahrtModus 'reise' rechnet die
@@ -376,6 +382,35 @@ export function migrieren(daten) {
     }
     daten.schemaVersion = 16;
   }
+  if (v < 17) {
+    /* Kaufnebenkosten nach Rechnungssteller: Notar (Beurkundung, Vollzug,
+       Auslagen, Grundschuld) und Grundbuchamt (Vormerkung, Umschreibung,
+       Grundschuld). Die bisherigen Positionen behalten ihre Schlüssel und
+       Werte – `notar` ist jetzt die Beurkundung, `grundbuch` die
+       Umschreibung, `grundschuld` die Bestellung beim Notar. Die neuen
+       Positionen kommen leer dazu, damit sich keine Zahl ändert; die Karte
+       am Objekt bittet um Aufteilung. */
+    for (const o of daten.objekte || []) {
+      const nk = o.nebenkosten;
+      if (!nk) continue;
+      for (const k of NK_NEU_17) if (!nk[k]) nk[k] = nkPosition('prozent', null);
+    }
+    /* Vorbelegung für neue Objekte: Standen noch die alten Sammel-Vorgaben
+       drin, gelten die neuen Einzelwerte; sonst bleiben die eigenen Werte
+       und die neuen Felder leer – sonst zählte ein Teil doppelt. */
+    const e = daten.einstellungen;
+    if (e) {
+      const ersetzen = (alt, felder) => {
+        const standard = alt[1] === e[alt[0]];
+        for (const [k, wert] of felder) if (!(k in e)) e[k] = standard ? wert : null;
+        if (standard) e[alt[0]] = STANDARD_EINSTELLUNGEN[alt[0]];
+      };
+      ersetzen(['notarkosten', 1.0], [['notarVollzugKosten', 0.3], ['notarAuslagenKosten', 0.1]]);
+      ersetzen(['grundbuchkosten', 0.5], [['grundbuchVormerkungKosten', 0.1]]);
+      ersetzen(['grundschuldkosten', 0.4], [['grundbuchGrundschuldKosten', 0.15]]);
+    }
+    daten.schemaVersion = 17;
+  }
 
   const basis = neuesPortfolio(daten.meta?.name);
   const zusammen = {
@@ -414,6 +449,28 @@ export function laden(daten) {
 }
 
 /* ---------- Kaufnebenkosten (je Objekt) ---------- */
+
+/** Positionen, die mit Schema 17 dazukamen. */
+const NK_NEU_17 = ['notarVollzug', 'notarAuslagen', 'grundbuchVormerkung', 'grundbuchGrundschuld'];
+
+/**
+ * Feste Positionen der Kaufnebenkosten, nach Rechnungssteller.
+ * basis: 'kaufpreis' oder 'darlehen' (Bezug der Prozentangabe).
+ * sofort: Geldbeschaffungskosten, Werbungskosten im Jahr der Zahlung;
+ * alle anderen sind Anschaffungskosten (AfA).
+ */
+export const NK_POSITIONEN = [
+  { key: 'notar', gruppe: 'Notar', text: 'Beurkundung Kaufvertrag', basis: 'kaufpreis', sofort: false },
+  { key: 'notarVollzug', gruppe: 'Notar', text: 'Vollzug und Betreuung', basis: 'kaufpreis', sofort: false,
+    unter: 'Fälligkeitsmitteilung, Genehmigungen, Löschungsunterlagen, Verwalterzustimmung einholen' },
+  { key: 'notarAuslagen', gruppe: 'Notar', text: 'Auslagen, Grundbuchauszüge, Umsatzsteuer', basis: 'kaufpreis', sofort: false },
+  { key: 'grundschuld', gruppe: 'Notar', text: 'Bestellung der Grundschuld', basis: 'darlehen', sofort: true },
+  { key: 'grundbuchVormerkung', gruppe: 'Grundbuchamt', text: 'Eintragung der Auflassungsvormerkung', basis: 'kaufpreis', sofort: false },
+  { key: 'grundbuch', gruppe: 'Grundbuchamt', text: 'Eigentumsumschreibung', basis: 'kaufpreis', sofort: false },
+  { key: 'grundbuchGrundschuld', gruppe: 'Grundbuchamt', text: 'Eintragung der Grundschuld', basis: 'darlehen', sofort: true },
+  { key: 'grunderwerbsteuer', gruppe: 'Finanzamt', text: 'Grunderwerbsteuer', basis: 'kaufpreis', sofort: false },
+  { key: 'makler', gruppe: 'Makler', text: 'Maklerprovision', basis: 'kaufpreis', sofort: false, unter: 'Käuferanteil' },
+];
 
 /**
  * modus: 'prozent' (vom Kaufpreis) oder 'betrag' (fester Euro-Betrag).
@@ -478,14 +535,9 @@ export function nebenkostenBerechnen(obj) {
   const darlehenssumme = obj.id
     ? (state.daten?.finanzierungen || []).filter((f) => f.objektId === obj.id).reduce((s, f) => s + (f.betrag || 0), 0)
     : 0;
-  const posten = {
-    grunderwerbsteuer: nkBetrag(nk.grunderwerbsteuer, kp),
-    notar: nkBetrag(nk.notar, kp),
-    grundbuch: nkBetrag(nk.grundbuch, kp),
-    grundschuld: nkBetrag(nk.grundschuld, darlehenssumme),
-    makler: nkBetrag(nk.makler, kp),
-  };
-  const summe = posten.grunderwerbsteuer + posten.notar + posten.grundbuch + posten.grundschuld + posten.makler
+  const posten = {};
+  for (const d of NK_POSITIONEN) posten[d.key] = nkBetrag(nk[d.key], d.basis === 'darlehen' ? darlehenssumme : kp);
+  const summe = NK_POSITIONEN.reduce((s, d) => s + posten[d.key], 0)
     + weitere.reduce((s, p) => s + p.betrag, 0);
   /* Sofort abziehbar sind Kosten der Finanzierung, nicht des Erwerbs –
      die Grundschuldbestellung und frei angelegte Positionen mit dem Haken
@@ -501,17 +553,14 @@ export function nebenkostenBerechnen(obj) {
     return raus;
   };
   const sofortPosten = [
-    ...(posten.grundschuld ? sofortVon('Grundschuldbestellung (Notar & Grundbuch)', nk.grundschuld, posten.grundschuld) : []),
+    ...NK_POSITIONEN.filter((d) => d.sofort && posten[d.key])
+      .flatMap((d) => sofortVon(`${d.gruppe}: ${d.text}`, nk[d.key], posten[d.key])),
     ...weitere.filter((p) => p.sofort && p.betrag).flatMap((p) => sofortVon(p.bezeichnung || 'Kaufnebenkosten', p, p.betrag)),
   ];
   const sofort = sofortPosten.reduce((s, p) => s + p.betrag, 0);
   /* Noch nicht bezahlt – je Position der offene Rest, nur mit Betrag. */
   const offenPosten = [
-    ['Grunderwerbsteuer', nk.grunderwerbsteuer, posten.grunderwerbsteuer],
-    ['Notar Kaufvertrag', nk.notar, posten.notar],
-    ['Grundbuch Eigentumsumschreibung', nk.grundbuch, posten.grundbuch],
-    ['Grundschuldbestellung', nk.grundschuld, posten.grundschuld],
-    ['Maklerprovision', nk.makler, posten.makler],
+    ...NK_POSITIONEN.map((d) => [`${d.gruppe}: ${d.text}`, nk[d.key], posten[d.key]]),
     ...weitere.map((p) => [p.bezeichnung || 'Weitere Position', p, p.betrag]),
   ].map(([text, pos, betrag]) => ({ text, betrag: betrag > 0 ? nkZahlstand(pos, betrag).rest : 0 }))
     .filter((p) => p.betrag > 0.005);
@@ -562,8 +611,12 @@ export function neuesObjekt(einstellungen = STANDARD_EINSTELLUNGEN) {
     nebenkosten: {
       grunderwerbsteuer: nkPosition('prozent', einstellungen.grunderwerbsteuer),
       notar: nkPosition('prozent', einstellungen.notarkosten),
-      grundbuch: nkPosition('prozent', einstellungen.grundbuchkosten ?? null),
+      notarVollzug: nkPosition('prozent', einstellungen.notarVollzugKosten ?? null),
+      notarAuslagen: nkPosition('prozent', einstellungen.notarAuslagenKosten ?? null),
       grundschuld: nkPosition('prozent', einstellungen.grundschuldkosten ?? null),
+      grundbuchVormerkung: nkPosition('prozent', einstellungen.grundbuchVormerkungKosten ?? null),
+      grundbuch: nkPosition('prozent', einstellungen.grundbuchkosten ?? null),
+      grundbuchGrundschuld: nkPosition('prozent', einstellungen.grundbuchGrundschuldKosten ?? null),
       makler: nkPosition('prozent', einstellungen.maklerProvision),
       weitere: [],                 // {id, bezeichnung, modus, wert}
     },

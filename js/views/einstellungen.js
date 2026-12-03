@@ -96,11 +96,15 @@ export const einstellungen = {
       'Kaufnebenkosten – Vorbelegung',
       'nur Startwerte beim Anlegen eines neuen Objekts',
       [
-        zahlFeld('Grunderwerbsteuer', e, 'grunderwerbsteuer', { suffix: '%', nachkomma: 2 }),
-        zahlFeld('Notar Kaufvertrag', e, 'notarkosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis' }),
-        zahlFeld('Grundbuch Eigentumsumschreibung', e, 'grundbuchkosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis' }),
-        zahlFeld('Grundschuldbestellung', e, 'grundschuldkosten', { suffix: '%', nachkomma: 2, hint: 'Notar und Grundbuch, von der Darlehenssumme · sofort abziehbar' }),
-        zahlFeld('Maklerprovision', e, 'maklerProvision', { suffix: '%', nachkomma: 2 }),
+        zahlFeld('Notar: Beurkundung Kaufvertrag', e, 'notarkosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis · AfA' }),
+        zahlFeld('Notar: Vollzug und Betreuung', e, 'notarVollzugKosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis · AfA' }),
+        zahlFeld('Notar: Auslagen, Auszüge, USt.', e, 'notarAuslagenKosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis · AfA' }),
+        zahlFeld('Notar: Bestellung der Grundschuld', e, 'grundschuldkosten', { suffix: '%', nachkomma: 2, hint: 'von der Darlehenssumme · sofort abziehbar' }),
+        zahlFeld('Grundbuch: Auflassungsvormerkung', e, 'grundbuchVormerkungKosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis · AfA' }),
+        zahlFeld('Grundbuch: Eigentumsumschreibung', e, 'grundbuchkosten', { suffix: '%', nachkomma: 2, hint: 'vom Kaufpreis · AfA' }),
+        zahlFeld('Grundbuch: Eintragung der Grundschuld', e, 'grundbuchGrundschuldKosten', { suffix: '%', nachkomma: 2, hint: 'von der Darlehenssumme · sofort abziehbar' }),
+        zahlFeld('Grunderwerbsteuer', e, 'grunderwerbsteuer', { suffix: '%', nachkomma: 2, hint: 'AfA' }),
+        zahlFeld('Maklerprovision', e, 'maklerProvision', { suffix: '%', nachkomma: 2, hint: 'Käuferanteil · AfA' }),
       ],
       '<strong>Die Kaufnebenkosten werden je Objekt erfasst.</strong> Diese Werte füllen beim Anlegen '
       + 'nur das Formular vor und lassen sich dort für jedes Objekt einzeln ändern – wahlweise als Prozentsatz '

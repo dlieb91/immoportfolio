@@ -882,6 +882,15 @@ table.data tfoot td {
     border-bottom: 1px solid var(--border);
   }
   table.data.liste td:first-child::before { content: none; }
+  /* Gruppenköpfe (Kaufnebenkosten nach Rechnungssteller): Überschrift mit
+     Zwischensumme statt einer eigenen Karte. */
+  table.data.liste tr.nk-gruppe {
+    border: none; background: none; padding: 8px 2px 2px; margin-bottom: 4px;
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  }
+  table.data.liste tr.nk-gruppe td { padding: 0 !important; border: none; margin: 0; }
+  table.data.liste tr.nk-gruppe td::before { content: none; }
+  table.data.liste tr.nk-gruppe td:empty { display: none; }
 
   .konflikt-paar { grid-template-columns: 1fr; }
 

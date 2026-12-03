@@ -310,6 +310,7 @@ werden bewusst nicht verglichen; die laufen auf zwei Geräten ohnehin auseinande
 | 40 | Bereitstellungszinsen je Darlehen | fertig |
 | 41 | Abrufe (Teilauszahlungen) je Darlehen | fertig |
 | 42 | Teilzahlungen der Kaufnebenkosten mit Restbetrag | fertig |
+| 43 | Kaufnebenkosten nach Rechnungssteller (Notar, Grundbuchamt, Finanzamt, Makler), Schema 17 | fertig |
 
 ## Aufbau des Codes
 
@@ -570,7 +571,7 @@ Was wohin gehört (H 7.3 EStH, § 9 und § 11 EStG):
 | Grundstücksanteil + anteilige Nebenkosten | keine AfA | Zeile Grundstück |
 | Mitgekauftes Inventar, z. B. Einbauküche, im Vertrag gesondert ausgewiesen | eigene AfA, üblich 10 Jahre (BFH IX R 14/15) | Zeile Inventar, Nutzungsdauer wählbar |
 | Übernommener Anteil an der Erhaltungsrücklage | keine Anschaffungskosten, keine AfA | Zeile Anteil Erhaltungsrücklage |
-| Notar und Grundbuch für die **Grundschuld** (Finanzierung) | sofort abziehbare Werbungskosten im Jahr der Zahlung (ohne Zahldatum: Kaufjahr) | Position *Grundschuldbestellung*, in % von der Darlehenssumme oder als Betrag |
+| Notar und Grundbuch für die **Grundschuld** (Finanzierung) | sofort abziehbare Werbungskosten im Jahr der Zahlung (ohne Zahldatum: Kaufjahr) | Positionen *Notar: Bestellung der Grundschuld* und *Grundbuchamt: Eintragung der Grundschuld*, in % von der Darlehenssumme oder als Betrag |
 | Weitere Finanzierungskosten des Kaufs, z. B. Bankgutachten | sofort abziehbar | eigene Position mit Haken *sofort abziehbar* |
 
 Eine **Eigenprovision** (Provision, die du als Käufer vom Vermittler zurückerhältst) mindert
@@ -578,13 +579,33 @@ den **Kaufpreis** und damit Anschaffungskosten und AfA, nicht aber die Kaufneben
 werden weiter vom beurkundeten Kaufpreis berechnet. Die Aufteilung in Gebäude und Grundstück
 bezieht sich auf den so geminderten, steuerlichen Kaufpreis.
 
-Die Notarkosten stehen dafür in drei Positionen: **Notar Kaufvertrag** und **Grundbuch
-Eigentumsumschreibung** (je in % vom Kaufpreis, Anschaffungskosten) sowie
-**Grundschuldbestellung** (Notar und Grundbuch für die Grundschuld, in % von der
-Darlehenssumme des Objekts, sofort abziehbar). Bis Schema 15 gab es nur „Notar & Grundbuch“;
-dieser Wert steht nach dem Update unverändert bei *Notar Kaufvertrag*, und die Karte bittet um
-Aufteilung nach den Rechnungen. Die Vorbelegung für neue Portfolios (1,0 % / 0,5 % / 0,4 %) sind
-Erfahrungswerte; bestehende Portfolios bekommen für Grundbuch und Grundschuld keine Vorgabe.
+Die Kaufnebenkosten stehen **nach Rechnungssteller** gruppiert, jede Position mit ihrer
+steuerlichen Kennzeichnung (*AfA* oder *sofort abziehbar*) und jede Gruppe mit Zwischensumme.
+Merksatz: Was das Eigentum betrifft, läuft über die AfA; was die Grundschuld betrifft, ist
+sofort abziehbar.
+
+| Rechnungssteller | Position | Vorgabe | Bezug | steuerlich |
+|---|---|---|---|---|
+| Notar | Beurkundung Kaufvertrag | 0,7 % | Kaufpreis | AfA |
+| Notar | Vollzug und Betreuung | 0,3 % | Kaufpreis | AfA |
+| Notar | Auslagen, Grundbuchauszüge, Umsatzsteuer | 0,1 % | Kaufpreis | AfA |
+| Notar | Bestellung der Grundschuld | 0,25 % | Darlehenssumme | sofort |
+| Grundbuchamt | Eintragung der Auflassungsvormerkung | 0,1 % | Kaufpreis | AfA |
+| Grundbuchamt | Eigentumsumschreibung | 0,25 % | Kaufpreis | AfA |
+| Grundbuchamt | Eintragung der Grundschuld | 0,15 % | Darlehenssumme | sofort |
+| Finanzamt | Grunderwerbsteuer | je Bundesland | Kaufpreis | AfA |
+| Makler | Maklerprovision (Käuferanteil) | 3,57 % | Kaufpreis | AfA |
+
+Die Vorgaben sind Erfahrungswerte für neue Objekte (Einstellungen → Kaufnebenkosten –
+Vorbelegung); maßgeblich sind die Rechnungen. Die steuerliche Zuordnung wirkt überall: in
+Anschaffungskosten und AfA, Anlage V, Herleitung der Werbungskosten, Kennzahlen und Forecast.
+
+**Umstellung (Schema 17).** Bestehende Objekte behalten ihre Werte: *Notar Kaufvertrag* steht
+jetzt bei *Beurkundung Kaufvertrag*, *Grundbuch Eigentumsumschreibung* bei *Eigentumsumschreibung*
+und die *Grundschuldbestellung* (bisher Notar und Grundbuch zusammen) bei *Notar: Bestellung der
+Grundschuld*. Die neuen Positionen bleiben leer, keine Zahl ändert sich; die Karte bittet um
+Aufteilung. Standen in den Einstellungen noch die alten Sammelvorgaben (1,0 / 0,5 / 0,4 %), werden
+sie in die neuen Einzelwerte aufgeteilt; eigene Werte bleiben, die neuen Felder dann leer.
 
 **Bezahlt.** Jede Position hat einen Haken *bezahlt* mit Zahldatum; die Fußzeile zeigt, was
 noch offen ist. Für die Anschaffungskosten und die AfA spielt das Datum keine Rolle – die AfA

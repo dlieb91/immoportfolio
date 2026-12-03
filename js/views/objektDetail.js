@@ -2,7 +2,7 @@
 
 import { el, leeren, eur, num, datum, uid, toast, bestaetigen, heuteISO, druckKnopf, modal } from '../util.js';
 import {
-  state, aendern, objekt as objektMit, nebenkostenBerechnen, nkPosition, nkZahlstand,
+  state, aendern, objekt as objektMit, nebenkostenBerechnen, nkPosition, nkZahlstand, NK_POSITIONEN,
   einheitenVon, mietvertraegeZuObjekt, finanzierungenVon, GRUNDERWERBSTEUER,
   neueEinheit, einheitName, einheitSicherstellen, mieteEinheit, mieteVon,
   mieteObjekt, vertragStatus, vertragsEnde, verkehrswert, hauptbild,
@@ -670,7 +670,7 @@ function finanzierungenKarte(o, neuZeichnen) {
 
 const NK_MODI = [{ wert: 'prozent', text: '%' }, { wert: 'betrag', text: '€' }];
 
-function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeichnungBearbeitbar, sofortSchalter, basis, unter } = {}) {
+function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeichnungBearbeitbar, sofortSchalter, basis, unter, steuer } = {}) {
   const neuZeichnen = umbauen;
   // Bezugsgröße der Prozentangabe: Kaufpreis, bei der Grundschuld die Darlehenssumme
   const bezug = basis || (() => o.kaufpreis || 0);
@@ -680,7 +680,17 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
         type: 'text', value: pos.bezeichnung || '', placeholder: 'Bezeichnung',
         onchange: (e) => aendern(() => { pos.bezeichnung = e.target.value; }),
       })
-    : el('div', {}, [el('div', { text: label }), unter ? el('div.faint', { text: unter, style: 'font-size:12px' }) : null]);
+    : el('div', {}, [
+        el('div', {}, [
+          label,
+          steuer ? el('span.badge' + (steuer === 'sofort' ? '.gruen' : ''), {
+            text: steuer === 'sofort' ? 'sofort abziehbar' : 'AfA', style: 'margin-left:8px',
+            title: steuer === 'sofort' ? 'Geldbeschaffungskosten – Werbungskosten im Jahr der Zahlung'
+              : 'Anschaffungskosten – anteilig über die Gebäude-AfA',
+          }) : null,
+        ]),
+        unter ? el('div.faint', { text: unter, style: 'font-size:12px' }) : null,
+      ]);
   /* Geldbeschaffungskosten (Grundschuld) sind keine Anschaffungskosten,
      sondern Werbungskosten im Jahr der Zahlung. */
   const nameZelle = sofortSchalter ? el('div', {}, [
@@ -1002,12 +1012,20 @@ function aufteilungBlock(o, geaendert) {
 function kaufKarte(o, umbauen, obenNeu) {
   const nk = o.nebenkosten;
   const aufteilung = aufteilungBlock(o, obenNeu);
-  /* Aus Schema 15 übernommen: ein Notar-Wert, der vermutlich Notar und
-     Grundbuch zusammen enthält, vielleicht auch die Grundschuld. */
-  const altNotarHinweis = nk.notar?.wert != null && nk.grundbuch?.wert == null && nk.grundschuld?.wert == null
-    ? hinweis('<strong>Notarkosten aufteilen:</strong> Der Wert bei „Notar Kaufvertrag“ stammt aus der früheren Erfassung '
-      + '„Notar & Grundbuch“ und enthält vermutlich auch das Grundbuch, vielleicht die Grundschuld. Teile ihn anhand der '
-      + 'Rechnungen auf – nur die Grundschuldbestellung ist sofort abziehbar, der Rest läuft über die AfA.', 'info')
+  /* Aus früheren Fassungen übernommen: Sammelwerte, die vermutlich mehrere
+     der heutigen Einzelpositionen enthalten. */
+  const leer = (k) => nk[k]?.wert == null;
+  const teile = [
+    nk.notar?.wert != null && leer('notarVollzug') && leer('notarAuslagen')
+      ? '„Beurkundung Kaufvertrag“ enthält vermutlich auch Vollzug und Auslagen' : '',
+    nk.grundschuld?.wert != null && leer('grundbuchGrundschuld')
+      ? '„Notar: Bestellung der Grundschuld“ enthält vermutlich auch die Eintragung beim Grundbuchamt' : '',
+    nk.grundbuch?.wert != null && leer('grundbuchVormerkung')
+      ? '„Eigentumsumschreibung“ enthält vermutlich auch die Auflassungsvormerkung' : '',
+  ].filter(Boolean);
+  const altNotarHinweis = teile.length
+    ? hinweis('<strong>Aus der früheren Erfassung:</strong> ' + teile.join('; ') + '. Teile die Werte anhand der Rechnungen auf. '
+      + 'Solange ein Betrag in einer Position mit derselben Kennzeichnung (AfA oder sofort abziehbar) bleibt, ändert sich steuerlich nichts.', 'info')
     : null;
 
   /* Beträge und Fußzeile werden nachgezogen, ohne die Karte neu zu bauen */
@@ -1038,18 +1056,40 @@ function kaufKarte(o, umbauen, obenNeu) {
   const werteNeu = () => { anzeigeNeu(); aufteilung.kaufpreisGeaendert(); obenNeu(); };
 
   const aktionen = { umbauen, werteNeu, betraege };
-  if (!nk.grundbuch) nk.grundbuch = nkPosition('prozent', null);
-  if (!nk.grundschuld) nk.grundschuld = nkPosition('prozent', null);
+  for (const d of NK_POSITIONEN) if (!nk[d.key]) nk[d.key] = nkPosition('prozent', null);
   const darlehen = () => nebenkostenBerechnen(o).darlehenssumme;
+
+  /* Gruppenkopf je Rechnungssteller mit Zwischensumme */
+  const gruppenKopf = (titel, keys, unter) => {
+    const summe = el('td.num', { style: 'font-weight:600' });
+    betraege.push(() => {
+      const r = nebenkostenBerechnen(o);
+      summe.textContent = keys ? eur(keys.reduce((x, k) => x + (r[k] || 0), 0)) : '';
+    });
+    return el('tr.nk-gruppe', {}, [
+      el('td', { colspan: '3', style: 'padding-top:14px' }, [
+        el('div', { text: titel, style: 'font-weight:600;color:var(--accent)' }),
+        unter ? el('div.faint', { text: unter, style: 'font-size:12px' }) : null,
+      ]),
+      summe, el('td', {}), el('td', {}),
+    ]);
+  };
+  const zeile = (d) => nkZeile(o, d.text, nk[d.key], {
+    ...aktionen,
+    steuer: d.sofort ? 'sofort' : 'afa',
+    ...(d.basis === 'darlehen' ? { basis: darlehen } : {}),
+    unter: [d.unter, d.basis === 'darlehen' ? `% von der Darlehenssumme (${eur(darlehen(), 0)})` : ''].filter(Boolean).join(' · '),
+  });
+  const gruppe = (g) => NK_POSITIONEN.filter((d) => d.gruppe === g);
   const zeilen = [
-    nkZeile(o, 'Grunderwerbsteuer', nk.grunderwerbsteuer, { ...aktionen, unter: 'Anschaffungskosten' }),
-    nkZeile(o, 'Notar Kaufvertrag', nk.notar, { ...aktionen, unter: 'Beurkundung, Vollzug · Anschaffungskosten' }),
-    nkZeile(o, 'Grundbuch Eigentumsumschreibung', nk.grundbuch, { ...aktionen, unter: 'Auflassungsvormerkung, Eintragung · Anschaffungskosten' }),
-    nkZeile(o, 'Grundschuldbestellung', nk.grundschuld, {
-      ...aktionen, basis: darlehen,
-      unter: `Notar & Grundbuch · % von der Darlehenssumme (${eur(darlehen(), 0)}) · sofort abziehbar im Jahr der Zahlung`,
-    }),
-    nkZeile(o, 'Maklerprovision', nk.makler, { ...aktionen, unter: 'Anschaffungskosten' }),
+    gruppenKopf('Notar', gruppe('Notar').map((d) => d.key)),
+    ...gruppe('Notar').map(zeile),
+    gruppenKopf('Grundbuchamt', gruppe('Grundbuchamt').map((d) => d.key), 'Amtsgericht, Landesjustizkasse'),
+    ...gruppe('Grundbuchamt').map(zeile),
+    gruppenKopf('Andere'),
+    ...[...gruppe('Finanzamt'), ...gruppe('Makler')].map((d) => nkZeile(o, d.text, nk[d.key], {
+      ...aktionen, steuer: 'afa', unter: [d.gruppe, d.unter].filter(Boolean).join(' · '),
+    })),
     ...(nk.weitere || []).map((p) => nkZeile(o, p.bezeichnung, p, {
       ...aktionen,
       bezeichnungBearbeitbar: true,
@@ -1134,7 +1174,8 @@ function kaufKarte(o, umbauen, obenNeu) {
       },
     }, ['+ Weitere Position']),
     altNotarHinweis,
-    el('div.hint', { style: 'margin-top:8px', text: 'Notar und Grundbuch für Kaufvertrag und Eigentum sind Anschaffungskosten und laufen anteilig '
+    el('div.hint', { style: 'margin-top:8px', text: 'Merksatz: Was das Eigentum betrifft, läuft über die AfA; was die Grundschuld betrifft, ist sofort abziehbar. '
+      + 'Notar und Grundbuch für Kaufvertrag und Eigentum sind Anschaffungskosten und laufen anteilig '
       + 'über die Gebäude-AfA. Die Grundschuldbestellung finanziert den Kauf und ist als Geldbeschaffungskosten '
       + 'sofort abziehbar – im Jahr der Zahlung, ohne Zahldatum im Kaufjahr; ihr Prozentsatz bezieht sich auf die Darlehenssumme. Notar- und Grundbuchrechnung weisen beides '
       + 'getrennt aus. Weitere sofort abziehbare Kosten (z. B. Bankgutachten) als eigene Position mit dem Haken anlegen.' }),
