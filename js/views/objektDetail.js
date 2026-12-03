@@ -670,6 +670,9 @@ function finanzierungenKarte(o, neuZeichnen) {
 
 const NK_MODI = [{ wert: 'prozent', text: '%' }, { wert: 'betrag', text: '€' }];
 
+/** Höchster plausibler Prozentsatz einer Kaufnebenkosten-Position. */
+const PROZENT_MAX = 25;
+
 function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeichnungBearbeitbar, sofortSchalter, basis, unter, steuer } = {}) {
   const neuZeichnen = umbauen;
   // Bezugsgröße der Prozentangabe: Kaufpreis, bei der Grundschuld die Darlehenssumme
@@ -705,9 +708,17 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
   ]) : nameFeld;
 
   const betragZelle = el('td.num', { style: 'width:130px;color:var(--text-dim)' });
+  /* Ein Prozentsatz über PROZENT_MAX ist bei Kaufnebenkosten praktisch
+     ausgeschlossen – fast immer ist ein Euro-Betrag gemeint, der im
+     %-Modus eingetippt wurde. Dann warnen, statt still Millionen zu rechnen. */
+  const warnung = el('div.nk-warnung', { style: 'font-size:11.5px;color:var(--neg);margin-top:4px;text-align:right;display:none' });
   const betragNeu = () => {
     betragZelle.textContent = eur(pos.wert == null ? 0
       : (pos.modus === 'betrag' ? pos.wert : bezug() * pos.wert / 100));
+    const verdaechtig = pos.modus === 'prozent' && pos.wert != null && pos.wert > PROZENT_MAX;
+    warnung.style.display = verdaechtig ? '' : 'none';
+    warnung.textContent = verdaechtig ? 'Über 25 % – € gemeint? Auf „€“ tippen.' : '';
+    warnung.title = verdaechtig ? `${num(pos.wert, 2)} % ist für Kaufnebenkosten unplausibel. Beim Umschalten auf € bleibt die Zahl stehen.` : '';
   };
   betragNeu();
   if (betraege) betraege.push(betragNeu);
@@ -731,8 +742,15 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
          Kaufpreis umrechnen. */
       const kp = bezug();
       aendern(() => {
-        // Wert sinnvoll umrechnen, damit der Euro-Betrag gleich bleibt
-        if (pos.wert != null && kp) {
+        /* Wert umrechnen, damit der Euro-Betrag gleich bleibt – außer die
+           Zahl passt offensichtlich schon zum neuen Modus: Wer „1.142,50“
+           im %-Feld eintippt und dann auf € schaltet, meint 1.142,50 €
+           (sonst würden daraus 1.142,5 % vom Kaufpreis). Umgekehrt ist ein
+           Betrag bis PROZENT_MAX € in Wahrheit ein Prozentsatz. */
+        const schonPassend = pos.wert != null && (m.wert === 'betrag'
+          ? pos.wert > PROZENT_MAX
+          : pos.wert <= PROZENT_MAX);
+        if (pos.wert != null && kp && !schonPassend) {
           pos.wert = m.wert === 'betrag'
             ? Math.round(kp * pos.wert / 100 * 100) / 100
             : Math.round(pos.wert / kp * 100 * 1000) / 1000;
@@ -852,7 +870,7 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
   return [el('tr', {}, [
     el('td', {}, [nameZelle]),
     el('td', { style: 'width:96px' }, [modus]),
-    el('td', { style: 'width:130px' }, [wertInput]),
+    el('td', { style: 'width:130px' }, [wertInput, warnung]),
     betragZelle,
     bezahltZelle,
     el('td', { style: 'width:40px' }, [
