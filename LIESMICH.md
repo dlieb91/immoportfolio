@@ -309,6 +309,7 @@ werden bewusst nicht verglichen; die laufen auf zwei Geräten ohnehin auseinande
 | 39 | Fahrten ohne Objekt (Besichtigungen), Löschen robust, Kennungen repariert | fertig |
 | 40 | Bereitstellungszinsen je Darlehen | fertig |
 | 41 | Abrufe (Teilauszahlungen) je Darlehen | fertig |
+| 42 | Teilzahlungen der Kaufnebenkosten mit Restbetrag | fertig |
 
 ## Aufbau des Codes
 
@@ -591,6 +592,13 @@ beginnt mit dem Kauf. Sofort abziehbare Positionen (Grundschuldbestellung, Haken
 abziehbar*) zählen dagegen im **Jahr der Zahlung** (§ 11 EStG): Wird die Notarrechnung für einen
 Kauf im Dezember erst im Januar bezahlt, stehen die Geldbeschaffungskosten im Folgejahr. Ohne
 Haken oder ohne Datum gilt wie bisher das Kaufjahr.
+
+**Teilzahlungen.** Mit *+ Teilzahlung* lassen sich je Position Teilbeträge mit Datum erfassen;
+sie stehen in einer Zeile unter der Position. Die Position zeigt *bezahlt … · Rest …*, die
+Fußzeile den offenen Rest aller Positionen. Der Haken heißt dann *Rest bezahlt*: Mit ihm gilt
+der Rest am angegebenen Datum als bezahlt. Decken die Teilzahlungen den Betrag, ist die
+Position vollständig bezahlt; was darüber hinausgeht, zählt nicht. Bei sofort abziehbaren
+Positionen zählt jede Teilzahlung im Jahr ihrer Zahlung, ein noch offener Rest im Kaufjahr.
 
 Die Nebenkosten werden im Verhältnis der Kaufpreisanteile auf Gebäude, Grundstück und
 Inventar verteilt; der Rücklagenanteil bekommt keinen Anteil. Das ist eine Vereinfachung: Auf

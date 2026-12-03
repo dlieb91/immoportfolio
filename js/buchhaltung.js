@@ -412,7 +412,7 @@ export function werbungskostenHerleitung(o, jahr) {
   if (geldbeschaffung.length) {
     const posten = geldbeschaffung.map((p) => ({
       text: p.text, betrag: p.betrag, datum: sofortDatum(o, p),
-      hinweis: p.bezahltAm ? 'bezahlt · sofort abziehbar, kein Teil der Anschaffungskosten'
+      hinweis: p.bezahltAm ? `bezahlt am ${p.bezahltAm.split('-').reverse().join('.')} · sofort abziehbar, kein Teil der Anschaffungskosten`
         : 'ohne Zahldatum im Kaufjahr · sofort abziehbar, kein Teil der Anschaffungskosten',
     }));
     raus.push({

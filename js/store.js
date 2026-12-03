@@ -419,11 +419,39 @@ export function laden(daten) {
  * modus: 'prozent' (vom Kaufpreis) oder 'betrag' (fester Euro-Betrag).
  * Optional `bezahlt` (Haken) und `bezahltAm` (ISO-Datum): Das Zahldatum legt
  * fest, in welchem Jahr eine sofort abziehbare Position zählt (§ 11 EStG).
+ * Optional `teilzahlungen` [{id, datum, betrag}]: Teilbeträge mit Datum; der
+ * Haken heißt dann „Rest bezahlt“, `bezahltAm` ist das Datum der Restzahlung.
  */
 export function nkPosition(modus = 'prozent', wert = null, bezeichnung = '') {
   const p = { modus, wert };
   if (bezeichnung) { p.id = uid('nk'); p.bezeichnung = bezeichnung; }
   return p;
+}
+
+/**
+ * Zahlstand einer Position: Zahlungen mit Datum, bezahlt, Rest.
+ * Teilzahlungen zählen in zeitlicher Folge, zusammen höchstens bis zum
+ * Betrag. Mit dem Haken ist der Rest bezahlt – am Datum `bezahltAm`
+ * (ohne Datum: null). Ohne Teilzahlungen und ohne Haken ist alles offen.
+ */
+export function nkZahlstand(pos, betrag) {
+  const teil = (pos?.teilzahlungen || [])
+    .filter((z) => z?.datum && z.betrag > 0)
+    .sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0));
+  const zahlungen = [];
+  let summe = 0;
+  for (const z of teil) {
+    const b = Math.min(z.betrag, (betrag || 0) - summe);
+    if (b <= 0.005) break;
+    zahlungen.push({ datum: z.datum, betrag: b, art: 'teil' });
+    summe += b;
+  }
+  const rest = Math.max(0, (betrag || 0) - summe);
+  if (pos?.bezahlt) {
+    if (rest > 0.005) zahlungen.push({ datum: pos.bezahltAm || null, betrag: rest, art: teil.length ? 'rest' : 'voll' });
+    return { zahlungen, bezahlt: betrag || 0, rest: 0, voll: true, mitTeil: teil.length > 0 };
+  }
+  return { zahlungen, bezahlt: summe, rest, voll: betrag > 0 && rest <= 0.005, mitTeil: teil.length > 0 };
 }
 
 function nkBetrag(pos, kaufpreis) {
@@ -463,13 +491,21 @@ export function nebenkostenBerechnen(obj) {
      die Grundschuldbestellung und frei angelegte Positionen mit dem Haken
      „sofort abziehbar“ (Geldbeschaffungskosten). Sie gehören zur
      Gesamtinvestition, nicht zu den Anschaffungskosten. */
-  const zahlung = (pos) => (pos?.bezahlt && pos.bezahltAm ? pos.bezahltAm : null);
+  /* Je Zahlung ein Posten mit ihrem Datum; was offen ist, zählt ohne
+     Datum – also im Kaufjahr, wie früher eine unbezahlte Position. */
+  const sofortVon = (text, pos, betrag) => {
+    const st = nkZahlstand(pos, betrag);
+    const zusatz = { teil: ' · Teilzahlung', rest: ' · Restzahlung', voll: '' };
+    const raus = st.zahlungen.map((z) => ({ text: text + zusatz[z.art], betrag: z.betrag, bezahltAm: z.datum }));
+    if (st.rest > 0.005) raus.push({ text: text + (st.mitTeil ? ' · noch offen' : ''), betrag: st.rest, bezahltAm: null });
+    return raus;
+  };
   const sofortPosten = [
-    ...(posten.grundschuld ? [{ text: 'Grundschuldbestellung (Notar & Grundbuch)', betrag: posten.grundschuld, bezahltAm: zahlung(nk.grundschuld) }] : []),
-    ...weitere.filter((p) => p.sofort && p.betrag).map((p) => ({ text: p.bezeichnung || 'Kaufnebenkosten', betrag: p.betrag, bezahltAm: zahlung(p) })),
+    ...(posten.grundschuld ? sofortVon('Grundschuldbestellung (Notar & Grundbuch)', nk.grundschuld, posten.grundschuld) : []),
+    ...weitere.filter((p) => p.sofort && p.betrag).flatMap((p) => sofortVon(p.bezeichnung || 'Kaufnebenkosten', p, p.betrag)),
   ];
   const sofort = sofortPosten.reduce((s, p) => s + p.betrag, 0);
-  /* Noch nicht als bezahlt markiert – nur Positionen mit einem Betrag. */
+  /* Noch nicht bezahlt – je Position der offene Rest, nur mit Betrag. */
   const offenPosten = [
     ['Grunderwerbsteuer', nk.grunderwerbsteuer, posten.grunderwerbsteuer],
     ['Notar Kaufvertrag', nk.notar, posten.notar],
@@ -477,7 +513,8 @@ export function nebenkostenBerechnen(obj) {
     ['Grundschuldbestellung', nk.grundschuld, posten.grundschuld],
     ['Maklerprovision', nk.makler, posten.makler],
     ...weitere.map((p) => [p.bezeichnung || 'Weitere Position', p, p.betrag]),
-  ].filter(([, pos, betrag]) => betrag > 0 && !pos?.bezahlt).map(([text, , betrag]) => ({ text, betrag }));
+  ].map(([text, pos, betrag]) => ({ text, betrag: betrag > 0 ? nkZahlstand(pos, betrag).rest : 0 }))
+    .filter((p) => p.betrag > 0.005);
   const offen = offenPosten.reduce((s, p) => s + p.betrag, 0);
   const eigenprovision = obj.eigenprovision || 0;
   return {

@@ -2,7 +2,7 @@
 
 import { el, leeren, eur, num, datum, uid, toast, bestaetigen, heuteISO, druckKnopf, modal } from '../util.js';
 import {
-  state, aendern, objekt as objektMit, nebenkostenBerechnen, nkPosition,
+  state, aendern, objekt as objektMit, nebenkostenBerechnen, nkPosition, nkZahlstand,
   einheitenVon, mietvertraegeZuObjekt, finanzierungenVon, GRUNDERWERBSTEUER,
   neueEinheit, einheitName, einheitSicherstellen, mieteEinheit, mieteVon,
   mieteObjekt, vertragStatus, vertragsEnde, verkehrswert, hauptbild,
@@ -734,7 +734,28 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
   })));
 
   /* Bezahlt: Haken und Zahldatum. Das Datum ist erst sichtbar, wenn der
-     Haken sitzt; ohne Haken zählt ein gespeichertes Datum nicht. */
+     Haken sitzt; ohne Haken zählt ein gespeichertes Datum nicht. Mit
+     Teilzahlungen heißt der Haken „Rest bezahlt“. */
+  const teil = pos.teilzahlungen || [];
+  const betragJetzt = () => (pos.wert == null ? 0 : (pos.modus === 'betrag' ? pos.wert : bezug() * pos.wert / 100));
+  const standText = el('div', { style: 'font-size:12px;text-align:right;margin-top:4px' });
+  const standNeu = () => {
+    const b = betragJetzt();
+    const st = nkZahlstand(pos, b);
+    if (!b || !st.mitTeil) { standText.textContent = ''; return; }
+    standText.textContent = st.voll ? 'vollständig bezahlt' : `bezahlt ${eur(st.bezahlt)} · Rest ${eur(st.rest)}`;
+    standText.style.color = st.voll ? 'var(--pos)' : 'var(--warn)';
+  };
+  if (betraege) betraege.push(standNeu);
+  const teilNeu = () => {
+    const rest = nkZahlstand(pos, betragJetzt()).rest;
+    aendern(() => {
+      pos.teilzahlungen = [...(pos.teilzahlungen || []), {
+        id: uid('nkz'), datum: heuteISO(), betrag: rest > 0.005 ? Math.round(rest * 100) / 100 : null,
+      }];
+    });
+    neuZeichnen();
+  };
   const datumInput = el('input', {
     type: 'date', value: pos.bezahltAm || '', style: 'width:160px',
     title: 'Zahldatum',
@@ -763,13 +784,62 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
             werteNeu();
           },
         }),
-        'bezahlt',
+        teil.length ? 'Rest bezahlt' : 'bezahlt',
       ]),
       datumHuelle,
     ]),
+    standText,
+    !teil.length && !pos.bezahlt
+      ? el('div', { style: 'text-align:right;margin-top:2px' }, [el('button.btn.btn-sm', {
+          type: 'button', text: '+ Teilzahlung',
+          title: 'Teilbetrag mit Datum erfassen', onclick: teilNeu,
+        })])
+      : null,
   ]);
+  standNeu();
 
-  return el('tr', {}, [
+  /* Teilzahlungen in einer eigenen Zeile unter der Position */
+  const teilZeile = teil.length ? el('tr.nk-teilzahlungen', {}, [
+    el('td', { colspan: '6', style: 'padding-top:0' }, [
+      el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:flex-end' }, [
+        el('span.faint', { text: 'Teilzahlungen:', style: 'font-size:12px' }),
+        ...teil.map((z) => el('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, [
+          el('input', {
+            type: 'date', value: z.datum || '', style: 'width:150px', title: 'Datum der Teilzahlung',
+            onchange: (e) => {
+              const wert = e.target.value || null;
+              if (wert && !plausiblesDatum(wert)) return;
+              aendern(() => { z.datum = wert; });
+              anzeigeNeuAlle();
+            },
+          }),
+          el('input', {
+            type: 'text', inputmode: 'decimal', style: 'width:120px;text-align:right', placeholder: 'Betrag €',
+            title: 'Betrag der Teilzahlung', value: z.betrag == null ? '' : num(z.betrag, 2),
+            onchange: (e) => {
+              aendern(() => { z.betrag = parseZahl(e.target.value); });
+              e.target.value = z.betrag == null ? '' : num(z.betrag, 2);
+              anzeigeNeuAlle();
+            },
+          }),
+          el('button.icon-mini', {
+            type: 'button', title: 'Teilzahlung entfernen', html: '&times;',
+            onclick: () => {
+              aendern(() => {
+                pos.teilzahlungen = pos.teilzahlungen.filter((x) => x !== z);
+                if (!pos.teilzahlungen.length) delete pos.teilzahlungen;
+              });
+              neuZeichnen();
+            },
+          }),
+        ])),
+        !pos.bezahlt ? el('button.btn.btn-sm', { type: 'button', onclick: teilNeu }, ['+ Teilzahlung']) : null,
+      ]),
+    ]),
+  ]) : null;
+  function anzeigeNeuAlle() { werteNeu(); }
+
+  return [el('tr', {}, [
     el('td', {}, [nameZelle]),
     el('td', { style: 'width:96px' }, [modus]),
     el('td', { style: 'width:130px' }, [wertInput]),
@@ -780,7 +850,7 @@ function nkZeile(o, label, pos, { umbauen, werteNeu, betraege, entfernen, bezeic
         ? el('button.icon-mini', { type: 'button', title: 'Position entfernen', onclick: entfernen, html: '&times;' })
         : null,
     ]),
-  ]);
+  ]), teilZeile].filter(Boolean);
 }
 
 /**
@@ -999,7 +1069,7 @@ function kaufKarte(o, umbauen, obenNeu) {
       el('th', { style: 'text-align:right', text: 'Bezahlt' }),
       el('th', {}),
     ])]),
-    el('tbody', {}, zeilen),
+    el('tbody', {}, zeilen.flat()),
     el('tfoot', {}, [
       el('tr', {}, [
         el('td', { text: 'Kaufnebenkosten gesamt', style: 'font-weight:600' }),
